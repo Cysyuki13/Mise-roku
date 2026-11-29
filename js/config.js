@@ -1,7 +1,7 @@
 // App-wide constants. The 3D viewer settings mirror the working setup from the
 // Teiji HK transit project (Cesium + Lands Department 3D Tiles, f2 tileset).
 export const APP = {
-  version: '2.4.1',
+  version: '2.6.9',
 
   // Cesium runtime. Loaded lazily so the first paint of the app is light.
   cesiumBaseUrl: 'https://cdn.jsdelivr.net/npm/cesium@1.128.0/Build/Cesium/',
@@ -28,7 +28,13 @@ export const APP = {
   photonSearch: 'https://photon.komoot.io/api',
   // Restaurants first; cafés and fast-food counters are food places too.
   searchOsmTags: ['amenity:restaurant', 'amenity:fast_food', 'amenity:cafe'],
-  searchLimit: 15,
+  searchLimit: 50,
+  searchSplitLimit: 50,
+  // FEHD's daily licensed-restaurant list is the primary index. Keep the top
+  // matches only so a two-character query cannot dump 10,000 rows.
+  officialSearchLimit: 80,
+  officialBrowseLimit: 2400,
+  searchTotalLimit: 100,
 
   // Order used by the cuisine picker and filter chips.
   cuisines: ['cafe', 'chinese', 'japanese', 'western', 'street', 'dessert', 'other'],
@@ -46,9 +52,12 @@ export const APP = {
   },
 };
 
-// Quality presets: screen-space error + render resolution.
+// Quality presets: tile screen-space error + render pixel density.
+// pixelRatio is the number of render pixels per CSS pixel (before the
+// renderer's devicePixelRatio is applied), so a DPR-3 phone no longer
+// renders at 2.7x CSS resolution on the balanced setting.
 export const QUALITY = {
-  performance: { mobileSse: [40, 52], desktopSse: [32, 44], resolution: [0.6, 0.75] },
-  balanced: { mobileSse: [28, 38], desktopSse: [22, 32], resolution: [0.75, 0.9] },
-  high: { mobileSse: [16, 24], desktopSse: [14, 20], resolution: [1, 1] },
+  performance: { mobileSse: [46, 60], desktopSse: [34, 48], pixelRatio: [1.0, 1.1] },
+  balanced: { mobileSse: [34, 46], desktopSse: [26, 38], pixelRatio: [1.35, 1.5] },
+  high: { mobileSse: [20, 28], desktopSse: [16, 24], pixelRatio: [1.8, 2.0] },
 };

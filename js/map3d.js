@@ -77,6 +77,7 @@ export class FoodMap3D {
     this._entities = new Map();
     this._pickEntity = null;
     this._ready = false;
+    this._labelsVisible = true;
 
     // Camera state, all relative to a ground target point.
     this._target = { lat: APP.home.lat, lng: APP.home.lng };
@@ -146,7 +147,11 @@ export class FoodMap3D {
       selectionIndicator: false,
       shouldAnimate: false,
       creditContainer: credit,
-      requestRenderMode: false,
+      // On-demand rendering: the scene is redrawn when the camera moves or
+      // tiles/markers change, not 60 times a second while the user is idle.
+      requestRenderMode: true,
+      maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+      useBrowserRecommendedResolution: false,
       contextOptions: {
         webgl: { alpha: false, antialias: !isMobile, powerPreference: 'high-performance' },
       },
@@ -176,7 +181,8 @@ export class FoodMap3D {
       intensity: isMobile ? 2.1 : 2.3,
     });
 
-    Cesium.RequestScheduler.maximumRequestsPerServer = isMobile ? 6 : 10;
+    Cesium.RequestScheduler.maximumRequestsPerServer = isMobile ? 4 : 8;
+    Cesium.RequestScheduler.maximumRequests = isMobile ? 8 : 16;
 
     this._canvas = scene.canvas;
     this._canvas.style.touchAction = 'none';
@@ -208,8 +214,11 @@ export class FoodMap3D {
     const tileset = await Promise.race([
       Cesium.Cesium3DTileset.fromUrl(url, {
         maximumScreenSpaceError: this._sse().idle,
-        cacheBytes: 268435456,
-        maximumCacheOverflowBytes: 67108864,
+        // Mobile GPUs and memory bandwidth are the bottleneck; a smaller
+        // cache/overflow pair avoids thrashing and long GC pauses.
+        cacheBytes: this._isMobile ? 134217728 : 268435456,
+        maximumCacheOverflowBytes: this._isMobile ? 33554432 : 67108864,
+        maximumMemoryUsage: this._isMobile ? 256 : 512,
         skipLevelOfDetail: true,
         dynamicScreenSpaceError: true,
         foveatedScreenSpaceError: true,
@@ -223,12 +232,15 @@ export class FoodMap3D {
     tileset.tileFailed.addEventListener((e) => console.warn('[3D map] tile failed', e?.url));
     this._viewer.scene.primitives.add(tileset);
     this._tileset = tileset;
+    this._requestRender();
+    tileset.tileLoad.addEventListener(() => this._requestRender());
 
     const progress = setInterval(() => {
       const raw = Number(tileset.loadProgress);
       if (Number.isFinite(raw) && raw > 1) {
         this.onStatus({ phase: 'streaming', percent: Math.round(raw) });
       }
+      this._requestRender();
     }, 350);
 
     // Ready means "the first tiles are on screen", not "the whole territory
@@ -265,6 +277,10 @@ export class FoodMap3D {
     };
   }
 
+  _requestRender() {
+    if (this._viewer && !this._viewer.isDestroyed?.()) this._viewer.scene.requestRender();
+  }
+
   _cameraTo(target, range, pitch, heading) {
     if (!this._viewer) return;
     const Cesium = this._Cesium;
@@ -282,6 +298,7 @@ export class FoodMap3D {
         this._range
       )
     );
+    this._requestRender();
   }
 
   _tweenTo(target, range, pitch, heading, ms = 600) {
@@ -410,6 +427,23 @@ export class FoodMap3D {
     if (this._ready) this._syncEntities();
   }
 
+  setLabelsVisible(visible) {
+    this._labelsVisible = !!visible;
+    if (!this._viewer) return;
+    const Cesium = this._Cesium;
+    const maxDistance = this._labelsVisible ? 20000 : 2600;
+    for (const [, entity] of this._entities) {
+      if (!entity.label) continue;
+      entity.label.show = this._labelsVisible;
+      entity.label.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, maxDistance);
+    }
+    this._requestRender();
+  }
+
+  _favLabel(fav) {
+    return `${fav.emoji ? `${fav.emoji} ` : ''}${fav.name}`;
+  }
+
   _heightReference() {
     const hr = this._Cesium.HeightReference;
     return hr.CLAMP_TO_3D_TILE ?? hr.CLAMP_TO_GROUND ?? hr.NONE;
@@ -441,8 +475,10 @@ export class FoodMap3D {
         existing.position = Cesium.Cartesian3.fromDegrees(lng, lat, 0);
         existing.billboard.image = pinSvg(color, active);
         existing.billboard.scale = active ? 1 : 0.74;
-        existing.label.text = fav.name;
+        existing.label.text = this._favLabel(fav);
         existing.label.font = active ? '700 14px sans-serif' : '600 12px sans-serif';
+        existing.label.show = this._labelsVisible;
+        existing.label.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, this._labelsVisible ? 20000 : 2600);
         continue;
       }
 
@@ -459,7 +495,7 @@ export class FoodMap3D {
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
         label: {
-          text: fav.name,
+          text: this._favLabel(fav),
           font: '600 12px sans-serif',
           fillColor: Cesium.Color.fromCssColorString('#f5f1e8'),
           showBackground: true,
@@ -470,14 +506,15 @@ export class FoodMap3D {
           verticalOrigin: Cesium.VerticalOrigin.TOP,
           heightReference: clampRef,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
-          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 2600),
+          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, this._labelsVisible ? 20000 : 2600),
         },
       });
 
       entity.placeId = fav.id;
-      entity.label.show = true;
+      entity.label.show = this._labelsVisible;
       this._entities.set(fav.id, entity);
     }
+    this._requestRender();
   }
 
   _findFav(id) {
@@ -489,11 +526,11 @@ export class FoodMap3D {
     if (this._ready) this._syncEntities();
   }
 
-  showPickMarker(lat, lng) {
+  showPickMarker(lat, lng, labelText = '') {
     if (!this._viewer) return;
     const Cesium = this._Cesium;
     if (this._pickEntity) this._viewer.entities.remove(this._pickEntity);
-    this._pickEntity = this._viewer.entities.add({
+    const options = {
       position: Cesium.Cartesian3.fromDegrees(lng, lat, 0),
       billboard: {
         image: PICK_PIN,
@@ -502,12 +539,30 @@ export class FoodMap3D {
         scale: 0.9,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
-    });
+    };
+    if (labelText) {
+      options.label = {
+        text: labelText,
+        font: '700 12px "Noto Sans HK", sans-serif',
+        fillColor: Cesium.Color.fromCssColorString('#1b1108'),
+        showBackground: true,
+        backgroundColor: Cesium.Color.fromCssColorString('#ee8b4c').withAlpha(0.96),
+        backgroundPadding: new Cesium.Cartesian2(8, 5),
+        pixelOffset: new Cesium.Cartesian2(0, 6),
+        verticalOrigin: Cesium.VerticalOrigin.TOP,
+        heightReference: this._heightReference(),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 6000),
+      };
+    }
+    this._pickEntity = this._viewer.entities.add(options);
+    this._requestRender();
   }
 
   clearPickMarker() {
     if (this._pickEntity && this._viewer) this._viewer.entities.remove(this._pickEntity);
     this._pickEntity = null;
+    this._requestRender();
   }
 
   /**
@@ -528,6 +583,7 @@ export class FoodMap3D {
         const h = scene.getHeight(carto, Cesium.HeightReference.CLAMP_TO_3D_TILE);
         if (Number.isFinite(h)) entity.position = Cesium.Cartesian3.fromDegrees(Cesium.Math.toDegrees(carto.longitude), Cesium.Math.toDegrees(carto.latitude), h + 0.6);
       }
+      this._requestRender();
     }, 600);
   }
 
@@ -544,9 +600,15 @@ export class FoodMap3D {
     this._quality = QUALITY[level] ? level : 'balanced';
     const q = QUALITY[this._quality];
     if (this._viewer) {
-      this._viewer.resolutionScale = this._isMobile ? q.resolution[0] : q.resolution[1];
+      // Cesium multiplies resolutionScale by the browser's DPR. Cap the
+      // render target to a sensible number of pixels per CSS pixel so a
+      // DPR-3 phone does not render almost 3x full resolution.
+      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 4));
+      const target = this._isMobile ? q.pixelRatio[0] : q.pixelRatio[1];
+      this._viewer.resolutionScale = Math.max(0.3, Math.min(1, target / dpr));
     }
     if (this._tileset) this._tileset.maximumScreenSpaceError = this._sse().idle;
+    this._requestRender();
     if (!silent) this._refreshHeightsSoon();
   }
 
@@ -560,12 +622,14 @@ export class FoodMap3D {
       clearTimeout(this._idleTimer);
       this._idleTimer = 0;
       this._tileset.maximumScreenSpaceError = this._sse().moving;
+      this._requestRender();
       return;
     }
     if (this._idleTimer) return;
     this._idleTimer = setTimeout(() => {
       this._idleTimer = 0;
       if (this._tileset) this._tileset.maximumScreenSpaceError = this._sse().idle;
+      this._requestRender();
     }, 700);
   }
 

@@ -99,42 +99,85 @@ are never swallowed by a building, and `scaleByDistance` so they shrink as you
 pull back. Labels are placed under the pin to stay clear of the top bar; the
 selected place gets a larger, highlighted pin.
 
-## Online restaurant search
+## Restaurant search
 
-`app.js` treats the search field as an online lookup rather than a local
-filter. With two or more characters it queries Photon (`/api`) with
+Search is primarily a local index of the Food and Environmental Hygiene
+Department's licensed-restaurant list (17,286 premises at build time). Each
+record carries both shop signs (`nameEn`, `nameZh`), both addresses (`addressEn`,
+`addressZh`), district, licence type and licence number. The compact rows are
+bundled in `js/fehd-data.js` and loaded with a dynamic `import()` on the first
+query, so boot stays light and search still works offline.
 
-- `bbox` = the Hong Kong bounds from `config.js`,
-- `osm_tag` repeated for `amenity:restaurant`, `amenity:fast_food`, `amenity:cafe`
-  (Photon ORs repeated tags),
-- `limit` 15,
-- `lang=default`, which yields the local name and the bilingual street/district
-  (Photon's `en` strips HK names down to Latin only).
+`normalizeSearch()` applies NFKC, lower-casing and punctuation folding. Every row
+builds one `hay` string from both names, both addresses, district and licence
+type. A query is split into tokens and every token must occur in `hay`; ranking
+puts exact name matches above prefix matches, then name substrings, then
+address-only matches. Results are capped by `officialSearchLimit` (80) while
+`total` keeps the full match count for the "showing the first N" line.
 
-The bbox is a rectangle and overlaps Shenzhen, so `isHongKongPlace()` keeps only
-features whose state/city/district mentions Hong Kong or one of the 18
-districts, rejecting Guangdong/Shenzhen/Macau text; address-less POIs fall back
-to a latitude check. Out-of-HK hits are counted and reported, not shown.
+What the user types in English hits the Chinese name and vice versa; the
+secondary name is shown under the primary name in the search card. Names and
+addresses are rendered according to the language toggle.
 
-Results are deduplicated by OSM id and shaped into `{ name, address, lat, lng,
-category, cuisine }`. Input is debounced 380 ms; an `AbortController` cancels the
-previous request, and a monotonically increasing token guards against an older
-response landing after a newer one. Errors (offline, timeout, rate limit) show a
-single message instead of an empty list.
+The FEHD list is authoritative but has no coordinates. `js/fehd-data.js` stores
+building-level coordinates from the Government Address Lookup Service (ALS)
+where the address matched; any row still missing a point is geocoded on demand
+with `lookupAlsCoordinates()` and then Photon. If neither returns a point, the
+app asks the user to long-press the map instead. The sheet shows the licence number
+and the ALS-derived coordinates.
 
-Tapping a result flies the camera and drops the temporary pick pin; the round
-＋ button opens the add form pre-filled with name, address and coordinates.
+Photon remains a fallback for places absent from the licence list. When the
+official match set has fewer than eight rows, `searchPlacesOnline()` queries
+Photon with the Hong Kong bbox and the `restaurant` / `fast_food` / `cafe` tags.
+Because Photon caps one query at 50, a full response triggers a 3×3 split with
+a small overlap, merged by `osm_type + osm_id`; `isHongKongPlace()` filters
+Shenzhen and other out-of-territory hits. Online rows append to the official
+rows up to `searchTotalLimit` (100) and are deduplicated by name + area.
+
+The source line under the results credits both FEHD and OpenStreetMap. Input is
+debounced 380 ms; an `AbortController` cancels the previous request, and a
+monotonically increasing token guards against an older response landing after
+a newer one. The official index exists offline, so a failed Photon request
+keeps the official hits instead of showing an empty state.
+
+## Saved places UI
+
+The dock keeps an explicit sort mode (`recent`, `district`, `name`, `cuisine`,
+`price`). District, cuisine and price modes render group headers and counts;
+`districtOf()` matches the 18 district names plus a neighbourhood table (Causeway
+Bay, Yau Tong, Tseung Kwan O …) so most addresses land in a meaningful group.
+`name` and `recent` stay flat. The sort select lives beside the map-label toggle
+in `#dockTools`, which is hidden while search results occupy the list.
+
+Every saved record may have `emoji` and `image`. `favoriteCard()` renders a
+44 px `card-photo` when an image exists, otherwise the cuisine dot. The form
+compresses picked photos on a canvas (max 900 px, JPEG 0.72, then 0.55 if still
+large) and stores the data URL; `localStorage` quota failures surface as a
+toast and abort the save.
+
+`setLabelsVisible()` on `FoodMap3D` is independent of pins: it toggles every
+`label.show` and raises the label `distanceDisplayCondition` from 2.6 km (normal
+density guard) to 20 km so names remain visible in the whole-territory view. The
+label text is `emoji + name`.
+
+## Address language
+
+Photon returns bilingual streets/districts (`茶果嶺道 Cha Kwo Ling Road`,
+`觀塘區 Kwun Tong District`). `localizeAddress()` keeps the Chinese half, drops
+the duplicated Latin suffix, and has a fallback dictionary for the 18 districts,
+common neighbourhoods and roads when a record was saved English-only. On boot,
+`normalizeSavedAddresses()` re-geocodes up to 12 English-only records once with
+`lang=default` and persists the result.
 
 ## Place sheet
 
 `previewSearchResult()` opens `#placeSheet`, a bottom sheet (fixed panel on
-wide screens) with the online record of the selected place. It is rendered from
-the Photon feature: name, category, district, address and coordinates, plus any
-`price_range`/`stars` tag if a future data source supplies one. Photon does not
-carry website, phone or opening hours, and the public OSM API has no CORS
-header, so those are not fetched. Price and rating read “not provided” instead
-of inventing a number; the sheet links to OpenRice and Google Maps for the
-current details.
+wide screens) with the record of the selected place. An official row shows both
+shop signs, licence type, district, bilingual address, licence number and the
+ALS coordinates; an OSM row shows its Photon feature. Price, rating, phone and
+opening hours are not in either source, so they read “not provided” instead of
+inventing a number; the sheet links to OpenRice and Google Maps for the current
+details.
 
 The camera is offset upward by half the sheet height (`focusOn(..., offsetYPx)`)
 so the pin stays in the uncovered part of the map.
@@ -188,5 +231,4 @@ prototype's data was not user-facing.
 
 - A real backend (accounts, sync, photos) instead of `localStorage`.
 - Cache search results, or fall back to Overpass when Photon is unavailable.
-- Import the FEHD licensed-restaurant list to pre-seed places.
 - Optional 2D fallback map for devices that cannot handle the tiles.

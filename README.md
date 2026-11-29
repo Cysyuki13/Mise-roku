@@ -38,6 +38,8 @@ Any static server is fine (`npx serve`, nginx, etc.). It needs outbound access t
   pan and rotate model — one finger / left button still rotates the heading,
   two fingers / right button still pan, and forward is still the direction the
   camera faces. **3D** returns to the previous tilt.
+- **Map labels** in the bottom menu shows or hides the name labels for every
+  saved place, at any zoom level.
 
 You can also press **Add a place** in the dock, which enters the same pick mode
 and asks you to long-press the map.
@@ -60,11 +62,13 @@ up immediately; the cached shell is only used when the network is gone.
 
 ## Searching restaurants
 
-The search field at the bottom is an online search over the whole territory,
-not just your saved list. Type two characters or more (a name, a dish, or a
-district) and the app queries Photon (OpenStreetMap) with the Hong Kong
-bounding box and the `restaurant` / `fast_food` / `cafe` tags, then lists the
-matches:
+The search field at the bottom searches the whole territory, not just your
+saved list. Type two characters or more and it looks through every record in
+the Food and Environmental Hygiene Department’s daily licensed-restaurant
+list — about **17,000 premises**, each with its English shop sign, Traditional
+Chinese shop sign, both addresses, district and licence type. English and
+Chinese queries hit the same record, so `KFC`, `肯德基`, `McDonald's` and
+`麥當勞` all work, as do street and district names.
 
 - **Tap a row** — the camera flies there, a temporary pin marks the spot, and
   a sheet opens with the online record: category, district, address and
@@ -84,11 +88,40 @@ rectangle also covers Shenzhen, so out-of-territory hits are filtered out and
 counted in the “nothing in Hong Kong matches” message instead of sending the
 camera off the 3D tiles.
 
-Results come from OpenStreetMap, so coverage is good but not exhaustive; a
-restaurant that is not in OSM will not appear. Photon does not expose price, rating or contact details, so those rows read
+The official list is bundled in `js/fehd-data.js`, so it works instantly and
+offline. Photon (OpenStreetMap) is kept as a fallback for venues that are not
+on the licence list; because Photon caps one query at 50, a fallback search
+splits the territory into a 3×3 grid and merges the results.
+
+The licence list has no price, rating, phone or opening hours — those rows read
 “not provided”; the sheet links out to OpenRice and Google Maps for the current
-numbers. Each keystroke is debounced (380 ms) and
-queries are cancelled when superseded; nothing about the search is stored.
+numbers. Coordinates come from the Government Address Lookup Service (ALS) and
+are building-level, not the exact shop door. Each keystroke is debounced
+(380 ms); nothing about the search is stored.
+
+The dataset is a dated snapshot (29 Nov 2026). The official XML is updated
+daily at <https://www.fehd.gov.hk/english/licensing/licence-foodPremises-rest.html>;
+re-run the build script when you want a fresher copy.
+
+Street and district names come back bilingual. The saved detail, edit form and
+list show the Traditional Chinese name (e.g. `茶果嶺道, 觀塘區, 油塘`), and old
+English-only saved addresses are quietly re-geocoded once when the app opens.
+
+## Saved places list
+
+The dock sorts and groups saved places:
+
+- **Recent** — most recently edited first.
+- **District** — grouped by district / neighbourhood, unknown areas last.
+- **A–Z** — alphabetical by name.
+- **Cuisine** — grouped by cuisine type.
+- **Price** — budget → mid-range → premium, unset last.
+
+Each place can carry a **map-label emoji** (🍜, 🥟, ☕ …) and an optional
+**photo**. Photos are picked in the add/edit form, scaled to at most 900 px and
+stored as a compressed JPEG data URL in `localStorage`; they appear as
+thumbnails in the list and in the detail sheet. Everything stays on-device, so
+very large photo collections are limited by the browser's storage quota.
 
 ## Language and settings
 
@@ -108,7 +141,7 @@ Everything is stored in this browser's `localStorage`; there is no backend.
 | Key | Contents |
 | --- | --- |
 | `hk-food-map-favorites-v1` | Saved places (array of objects, see below) |
-| `hk-food-map-settings-v1` | `{ detail: 'performance' \| 'balanced' \| 'high' }` |
+| `hk-food-map-settings-v1` | `{ detail: 'performance' \| 'balanced' \| 'high', labels: true \| false }` |
 | `hk-food-map-lang` | `'en'` or `'zh-HK'` |
 
 A saved place looks like:
@@ -121,13 +154,17 @@ A saved place looks like:
   rating,         // 0–5
   review,         // free text, may be empty
   links,          // { website, openrice, googleMaps } — any may be empty
+  emoji,          // optional map-label emoji
+  image,          // optional data:image/jpeg;base64 thumbnail
+  district,       // derived Chinese district for grouping
   createdAt, updatedAt
 }
 ```
 
 When you pick a point, the app asks Photon (OpenStreetMap) for a nearby address
-and pre-fills it if it finds one. That request only happens at pick time; nothing
-else leaves the device.
+and pre-fills it if it finds one. Saved records whose address is still English
+only are rechecked once at startup, so the Chinese location shows without asking
+you to edit each place.
 
 ## About the 3D map
 

@@ -1,10 +1,11 @@
 // App-shell cache. Network-first so edits show up, cache only as an offline
 // fallback. Cross-origin requests (Cesium, 3D tiles, Photon) are untouched.
-const CACHE = 'hk-food-map-v2.4.1';
+const CACHE = 'hk-food-map-v2.6.9';
 const SHELL = [
   './index.html',
-  './css/styles.css',
-  './js/app.js',
+  './css/styles.css?v=2.6.9',
+  './js/app.js?v=2.6.9',
+  './js/fehd-data.js',
   './js/config.js',
   './js/i18n.js',
   './js/store.js',
@@ -35,6 +36,22 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // The licence index is a few megabytes and only changes with a new app
+  // version; serve it from the shell cache instead of re-downloading it on
+  // every reload.
+  if (url.pathname.endsWith('/js/fehd-data.js')) {
+    event.respondWith(
+      caches.match(request).then((hit) => hit || fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      }))
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(request)

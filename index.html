@@ -4,25 +4,26 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e12" />
-  <title>HK Food Map · 香港搵食地圖</title>
+  <title>HK Food Map · 香港餐飲地圖</title>
   <meta name="description" content="Pin Hong Kong restaurants on the Lands Department 3D map." />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="搵食地圖" />
+  <meta name="apple-mobile-web-app-title" content="香港餐飲地圖" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=2.6.9" />
 </head>
 <body>
   <div id="map" class="map-root"></div>
 
   <header class="topbar">
+    <button id="previewBackBtn" class="preview-back" type="button" data-i18n="preview.back">‹ 返回</button>
     <div class="brand">
       <div class="brand-text">
-        <h1 data-i18n="app.title">香港搵食地圖</h1>
-        <p data-i18n="app.subtitle">記低心水餐廳，用三維地圖慢慢睇</p>
+        <h1 data-i18n="app.title">香港餐飲地圖</h1>
+        <p data-i18n="app.subtitle">探索、收藏與重溫香港餐飲體驗</p>
       </div>
     </div>
     <button id="settingsBtn" class="round-btn" type="button" data-i18n-title="nav.settings">
@@ -89,7 +90,52 @@
       </button>
     </div>
 
-    <div id="filterPanel" class="filter-panel" hidden>
+    <div id="searchFilterPanel" class="filter-panel" hidden>
+      <div class="chip-group" id="districtGroup">
+        <span class="chip-label" data-i18n="filter.district">District</span>
+        <div class="chip-row" id="districtChips"></div>
+      </div>
+      <div class="chip-group" id="typeGroup">
+        <span class="chip-label" data-i18n="filter.type">Type</span>
+        <div class="chip-row" id="typeChips"></div>
+      </div>
+      <div class="chip-group" id="categoryGroup">
+        <span class="chip-label" data-i18n="filter.category">Category</span>
+        <div class="chip-row" id="categoryChips"></div>
+      </div>
+    </div>
+
+    <div class="list-head">
+      <h2 id="listTitle" data-i18n="dock.listTitle">已收藏地點</h2>
+      <span id="countLabel" class="count-label"></span>
+    </div>
+
+    <div id="dockTools" class="dock-tools">
+      <label class="sort-field">
+        <span data-i18n="sort.label">排序</span>
+        <select id="sortSelect" class="sort-select">
+          <option value="recent" data-i18n="sort.recent">最近</option>
+          <option value="district" data-i18n="sort.district">地區</option>
+          <option value="name" data-i18n="sort.name">名稱</option>
+          <option value="cuisine" data-i18n="sort.cuisine">菜式</option>
+          <option value="price" data-i18n="sort.price">價位</option>
+        </select>
+      </label>
+      <button id="favFilterBtn" class="labels-btn filter-compact" type="button" data-i18n-title="filter.favorites" aria-expanded="false" aria-controls="favFilterPanel">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 6h16M7 12h10M10 18h4" />
+        </svg>
+      </button>
+      <button id="labelsBtn" class="labels-btn is-on" type="button" data-i18n-title="dock.labels" aria-pressed="true">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.6 12.2 12.8 20a2 2 0 0 1-2.8 0l-6-6a2 2 0 0 1-.6-1.5V4.5A1.5 1.5 0 0 1 5 3h7.9a2 2 0 0 1 1.4.6l6.3 6.3a1.6 1.6 0 0 1 0 2.3Z" />
+          <circle cx="8.2" cy="8.2" r="1.2" />
+        </svg>
+        <span data-i18n="dock.labels">地圖標籤</span>
+      </button>
+    </div>
+
+    <div id="favFilterPanel" class="filter-panel" hidden>
       <div class="chip-group">
         <span class="chip-label" data-i18n="filter.cuisine">Cuisine</span>
         <div class="chip-row" id="cuisineChips"></div>
@@ -102,11 +148,6 @@
         <span class="chip-label" data-i18n="filter.price">Price</span>
         <div class="chip-row" id="priceChips"></div>
       </div>
-    </div>
-
-    <div class="list-head">
-      <h2 id="listTitle" data-i18n="dock.listTitle">已收藏地點</h2>
-      <span id="countLabel" class="count-label"></span>
     </div>
 
     <ul id="placeList" class="place-list"></ul>
@@ -128,12 +169,14 @@
       <button id="sheetClose" class="close-btn" type="button" data-i18n-title="sheet.close" aria-label="Close">×</button>
     </header>
 
-    <div id="sheetFacts" class="sheet-facts"></div>
-    <div id="sheetLinks" class="sheet-links"></div>
-    <p id="sheetNote" class="sheet-note"></p>
+    <div class="sheet-body">
+      <div id="sheetFacts" class="sheet-facts"></div>
+      <div id="sheetLinks" class="sheet-links"></div>
+      <p id="sheetNote" class="sheet-note"></p>
+    </div>
 
     <div class="sheet-actions">
-      <button id="sheetExit" class="secondary-btn" type="button" data-i18n="sheet.exit">返回自由視角</button>
+      <button id="sheetExit" class="secondary-btn" type="button" data-i18n="sheet.collapse">收起詳情</button>
       <button id="sheetSave" class="primary-btn" type="button" data-i18n="sheet.save">收藏這個地點</button>
     </div>
   </section>
@@ -191,10 +234,33 @@
           <textarea id="reviewInput" rows="3" data-i18n-placeholder="form.reviewPlaceholder" maxlength="500"></textarea>
         </label>
 
-        <label class="field">
-          <span data-i18n="form.links">External link, optional</span>
-          <input id="linksInput" type="url" data-i18n-placeholder="form.linksPlaceholder" />
-        </label>
+        <div class="field-pair">
+          <label class="field">
+            <span data-i18n="form.emoji">Map label emoji</span>
+            <input id="emojiInput" maxlength="4" data-i18n-placeholder="form.emojiPlaceholder" placeholder="🍜" list="emojiSuggestions" />
+            <datalist id="emojiSuggestions">
+              <option value="🍜"></option><option value="🍽️"></option><option value="🍔"></option>
+              <option value="🍕"></option><option value="☕"></option><option value="🍰"></option>
+              <option value="🥟"></option><option value="🍣"></option>
+            </datalist>
+          </label>
+          <label class="field">
+            <span data-i18n="form.links">External link, optional</span>
+            <input id="linksInput" type="url" data-i18n-placeholder="form.linksPlaceholder" />
+          </label>
+        </div>
+
+        <div class="field photo-field">
+          <span data-i18n="form.photo">Photo, optional</span>
+          <div class="photo-row">
+            <img id="photoPreview" class="photo-preview" alt="" hidden />
+            <label class="photo-pick">
+              <input id="photoInput" type="file" accept="image/*" />
+              <span data-i18n="form.photoPick">Choose photo</span>
+            </label>
+            <button id="photoRemove" class="photo-remove" type="button" data-i18n="form.photoRemove" hidden>Remove</button>
+          </div>
+        </div>
 
         <div class="modal-actions">
           <button class="secondary-btn" type="button" data-close-modal="formModal" data-i18n="form.cancel">Cancel</button>
@@ -285,6 +351,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=2.6.9"></script>
 </body>
 </html>
