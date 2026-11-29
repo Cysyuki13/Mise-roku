@@ -1,7 +1,7 @@
 {
-  "name": "香港餐飲地圖 · HK Food Map",
-  "short_name": "香港餐飲地圖",
-  "description": "Pin Hong Kong restaurants on the Lands Department 3D map, with live OpenStreetMap search.",
+  "name": "Mise-roku · 美食錄",
+  "short_name": "Mise-roku",
+  "description": "Mise-roku（美食錄）— 收藏香港餐廳，以 3D 地圖探索。",
   "lang": "zh-Hant-HK",
   "dir": "ltr",
   "start_url": "./index.html",

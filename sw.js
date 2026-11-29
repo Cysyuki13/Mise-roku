@@ -1,16 +1,17 @@
 // App-shell cache. Network-first so edits show up, cache only as an offline
 // fallback. Cross-origin requests (Cesium, 3D tiles, Photon) are untouched.
-const CACHE = 'hk-food-map-v2.6.9';
+const CACHE = 'mise-roku-v2.7.2';
 const SHELL = [
   './index.html',
-  './css/styles.css?v=2.6.9',
-  './js/app.js?v=2.6.9',
+  './css/styles.css?v=2.7.2',
+  './js/app.js?v=2.7.2',
   './js/fehd-data.js',
   './js/config.js',
   './js/i18n.js',
   './js/store.js',
   './js/map3d.js',
   './manifest.webmanifest',
+  './favicon.ico',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
