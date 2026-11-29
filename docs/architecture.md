@@ -44,9 +44,9 @@ machine (`_pointers`, `_last`, `_pinch`).
 | 1 pointer drag | horizontal → heading, vertical → pitch (clamped) |
 | 2 pointers | pinch → range, mid-point drag → pan target |
 | wheel | range only, exponential |
-| right-button drag (mouse) | same as 1 finger — the usual desktop gesture in 3D viewers |
+| right-button drag (mouse) | pan — the target slides with the cursor, heading and pitch untouched, never drops a pin |
 | arrow keys / `+` `-` | `nudge()` pans in screen space, `zoomBy()` scales |
-| hold 1.5 s, no move | long-press → `scene.pickPosition` (fallback: `pickEllipsoid`), clamped to the HK bounding box |
+| hold 1.5 s (left button or finger), no move | long-press → `scene.pickPosition` (fallback: `pickEllipsoid`), clamped to the HK bounding box |
 | left tap on pin | `scene.pick` → `entity.placeId` → app opens details |
 
 The long press shows a `conic-gradient` ring while it counts down; moving more
@@ -59,6 +59,12 @@ releases never count as taps.
 Keyboard panning goes through `nudge(dx, dy)`, which converts screen pixels to
 metres using the current range and FOV, then rotates the offset by the heading
 so "up" is always up on screen.
+
+A right-button press sets `_orbitOnly`, which skips `_startLongPress` and routes
+the move handler to a pan instead of an orbit. The pan converts pixels to metres
+with the current range/FOV, divided by `sin(|pitch|)` so the ground keeps up with
+the cursor, and subtracts the screen-space offset from the target. Content
+follows the cursor: drag right pulls the view west, drag down pulls it north.
 
 ## Pins
 
@@ -77,7 +83,14 @@ filter. With two or more characters it queries Photon (`/api`) with
 - `bbox` = the Hong Kong bounds from `config.js`,
 - `osm_tag` repeated for `amenity:restaurant`, `amenity:fast_food`, `amenity:cafe`
   (Photon ORs repeated tags),
-- `limit` 15.
+- `limit` 15,
+- `lang=default`, which yields the local name and the bilingual street/district
+  (Photon's `en` strips HK names down to Latin only).
+
+The bbox is a rectangle and overlaps Shenzhen, so `isHongKongPlace()` keeps only
+features whose state/city/district mentions Hong Kong or one of the 18
+districts, rejecting Guangdong/Shenzhen/Macau text; address-less POIs fall back
+to a latitude check. Out-of-HK hits are counted and reported, not shown.
 
 Results are deduplicated by OSM id and shaped into `{ name, address, lat, lng,
 category, cuisine }`. Input is debounced 380 ms; an `AbortController` cancels the
@@ -87,6 +100,38 @@ single message instead of an empty list.
 
 Tapping a result flies the camera and drops the temporary pick pin; the round
 ＋ button opens the add form pre-filled with name, address and coordinates.
+
+## Place sheet
+
+`previewSearchResult()` opens `#placeSheet`, a bottom sheet (fixed panel on
+wide screens) with the online record of the selected place. It is rendered from
+the Photon feature: name, category, district, address and coordinates, plus any
+`price_range`/`stars` tag if a future data source supplies one. Photon does not
+carry website, phone or opening hours, and the public OSM API has no CORS
+header, so those are not fetched. Price and rating read “not provided” instead
+of inventing a number; the sheet links to OpenRice and Google Maps for the
+current details.
+
+The camera is offset upward by half the sheet height (`focusOn(..., offsetYPx)`)
+so the pin stays in the uncovered part of the map.
+
+The sheet has two states. A vertical drag on the grab bar or header is tracked
+with pointer capture: a short pull down (72–160 px) collapses it to a 96 px
+name bar (`is-peek`, `--sheet-y` = height − 96), a pull up on the bar reopens it,
+and a long pull down (> 160 px) or a second pull down from the bar exits the
+preview. **Back to free view**, × and Esc exit as well: the sheet hides, the pick
+pin is cleared, the camera stays where it is, and the dock returns in its
+previous expanded state.
+
+## Installability (PWA)
+
+`manifest.webmanifest` declares `display: standalone`, `start_url: ./index.html`,
+`scope: ./`, theme `#0b0e12` and 192/512 px icons. `sw.js` caches the local app
+shell; every same-origin GET is network-first and only falls back to the cache
+when offline, so a stale build never masks an edit. Cross-origin requests
+(Cesium, 3D tiles, Photon) bypass the worker. `beforeinstallprompt` is captured
+in `app.js`; Settings exposes one button that either fires the saved prompt or
+explains the browser/Share menu route.
 
 ## Reverse geocoding
 
@@ -98,13 +143,14 @@ are always kept.
 
 ## Language
 
-`i18n.js` keeps two flat tables (`en`, `zh-HK`) with the same keys. `t()` does
+`i18n.js` keeps two flat tables (`en`, `zh-HK`) with the same keys. `zh-HK` is
+the default (and what `guessLanguage()` returns unless a choice is stored). `t()` does
 `{placeholder}` interpolation. `applyTranslations(root)` walks `data-i18n`,
 `data-i18n-placeholder`, `data-i18n-title` and `data-i18n-aria` attributes, so
 markup stays static and no template strings are duplicated in JS. The chosen
 language lives in `localStorage` (`hk-food-map-lang`) and also sets
-`<html lang>`. First launch guesses from `navigator.languages` (`zh-*` →
-`zh-HK`).
+`<html lang>`. With nothing stored the app starts in `zh-HK` regardless of the
+browser language, since Traditional Chinese is the primary audience.
 
 ## Storage
 

@@ -14,6 +14,7 @@ const STRINGS = {
     'search.results': 'Search results',
     'search.loading': 'Searching Hong Kong…',
     'search.empty': 'No restaurant found for “{q}”',
+    'search.emptyLocal': 'Nothing in Hong Kong matches “{q}” ({n} results outside HK were hidden)',
     'search.error': 'Search failed — check your connection.',
     'search.count': '{n} restaurants',
     'search.save': 'Save',
@@ -22,6 +23,24 @@ const STRINGS = {
     'search.cat.restaurant': 'Restaurant',
     'search.cat.fast_food': 'Fast food',
     'search.cat.cafe': 'Café',
+
+    'sheet.kicker': 'Online details · OpenStreetMap',
+    'sheet.close': 'Close',
+    'sheet.category': 'Category',
+    'sheet.area': 'District',
+    'sheet.price': 'Price',
+    'sheet.rating': 'Rating',
+    'sheet.address': 'Address',
+    'sheet.coords': 'Coordinates',
+    'sheet.phone': 'Phone',
+    'sheet.hours': 'Opening hours',
+    'sheet.website': 'Website',
+    'sheet.maps': 'Google Maps',
+    'sheet.unknown': 'Not provided',
+    'sheet.noAddress': 'No address',
+    'sheet.note': 'Price and rating are rarely recorded in OpenStreetMap. The links below open OpenRice and Google Maps for current details.',
+    'sheet.exit': 'Back to free view',
+    'sheet.save': 'Save this place',
     'search.clear': 'Clear filters',
 
     'dock.add': 'Add a place',
@@ -100,7 +119,7 @@ const STRINGS = {
     'pick.cancel': 'Cancel',
     'pick.toast': 'Pin dropped at {lat}, {lng}',
 
-    'map.hint': 'Drag to orbit · pinch or scroll to zoom · long-press to pick a spot',
+    'map.hint': 'Left-drag orbits · right-drag pans · pinch or scroll to zoom · long-press to pick a spot',
     'map.loading': 'Loading the 3D map…',
     'map.streaming': 'Streaming 3D tiles {percent}%',
     'map.error': 'The 3D map could not load. Check your connection and try again.',
@@ -124,6 +143,13 @@ const STRINGS = {
     'settings.dataHint': 'All places are stored on this device only — nothing is uploaded.',
     'settings.clear': 'Delete all saved places',
     'settings.clearConfirm': 'This removes every saved place on this device. Continue?',
+    'settings.install': 'Install app',
+    'settings.installHint': 'Add it to your home screen for a full-screen map.',
+    'settings.installBtn': 'Install app',
+    'settings.installed': 'Installed',
+    'settings.installIos': 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',
+    'settings.installManual': 'Open the browser menu and choose “Install app” or “Add to Home Screen”.',
+
     'settings.about': 'Credits',
     'settings.aboutText': '3D map data © Lands Department, HKSARG. Address lookup uses OpenStreetMap data © contributors. Rendered with CesiumJS.',
     'settings.version': 'Version',
@@ -149,6 +175,7 @@ const STRINGS = {
     'search.results': '搜尋結果',
     'search.loading': '搜尋香港餐廳中…',
     'search.empty': '搵唔到「{q}」相關餐廳',
+    'search.emptyLocal': '香港境內搵唔到「{q}」（已略去 {n} 個香港以外結果）',
     'search.error': '搜尋失敗，請檢查網絡。',
     'search.count': '{n} 間餐廳',
     'search.save': '收藏',
@@ -157,6 +184,24 @@ const STRINGS = {
     'search.cat.restaurant': '餐廳',
     'search.cat.fast_food': '快餐',
     'search.cat.cafe': '咖啡店',
+
+    'sheet.kicker': '網上資料 · OpenStreetMap',
+    'sheet.close': '關閉',
+    'sheet.category': '類別',
+    'sheet.area': '地區',
+    'sheet.price': '價位',
+    'sheet.rating': '評分',
+    'sheet.address': '地址',
+    'sheet.coords': '座標',
+    'sheet.phone': '電話',
+    'sheet.hours': '營業時間',
+    'sheet.website': '網站',
+    'sheet.maps': 'Google 地圖',
+    'sheet.unknown': '未提供',
+    'sheet.noAddress': '暫無地址',
+    'sheet.note': 'OpenStreetMap 多數餐廳冇記錄價位同評分，下面嘅連結可以去 OpenRice 同 Google 地圖睇最新資料。',
+    'sheet.exit': '返回自由視角',
+    'sheet.save': '收藏這個地點',
     'search.clear': '清除篩選',
 
     'dock.add': '加地點',
@@ -235,7 +280,7 @@ const STRINGS = {
     'pick.cancel': '取消',
     'pick.toast': '標記已放低：{lat}, {lng}',
 
-    'map.hint': '拖曳旋轉 · 雙指或滾輪縮放 · 長按可選點',
+    'map.hint': '左鍵拖曳旋轉 · 右鍵拖曳平移 · 長按可選點',
     'map.loading': '三維地圖載入中…',
     'map.streaming': '下載三維圖磚 {percent}%',
     'map.error': '三維地圖載入失敗，請檢查網絡再試。',
@@ -259,6 +304,13 @@ const STRINGS = {
     'settings.dataHint': '所有地點只存喺呢部裝置，唔會上傳。',
     'settings.clear': '清除所有已儲存地點',
     'settings.clearConfirm': '會刪除呢部裝置上所有已儲存地點，繼續？',
+    'settings.install': '安裝應用程式',
+    'settings.installHint': '加入主畫面，用全螢幕睇地圖。',
+    'settings.installBtn': '安裝應用程式',
+    'settings.installed': '已安裝',
+    'settings.installIos': 'iPhone 或 iPad：撳「分享」，再揀「加入主畫面」。',
+    'settings.installManual': '開瀏覽器選單，揀「安裝應用程式」或「加入主畫面」。',
+
     'settings.about': '資料來源',
     'settings.aboutText': '三維地圖 © 地政總署。地址查詢使用 OpenStreetMap 資料 © 貢獻者。以 CesiumJS 繪製。',
     'settings.version': '版本',
@@ -278,9 +330,8 @@ let current = 'en';
 export function guessLanguage() {
   const saved = localStorage.getItem('hk-food-map-lang');
   if (saved && STRINGS[saved]) return saved;
-  const nav = (navigator.languages?.[0] || navigator.language || 'en').toLowerCase();
-  if (nav.startsWith('zh')) return 'zh-HK';
-  return 'en';
+  // Traditional Chinese is the default for this app, whatever the browser says.
+  return 'zh-HK';
 }
 
 export function setLanguage(lang) {

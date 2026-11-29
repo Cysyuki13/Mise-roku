@@ -1,0 +1,19 @@
+{
+  "name": "香港搵食地圖 · HK Food Map",
+  "short_name": "搵食地圖",
+  "description": "Pin Hong Kong restaurants on the Lands Department 3D map, with live OpenStreetMap search.",
+  "lang": "zh-Hant-HK",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0e12",
+  "theme_color": "#0b0e12",
+  "categories": ["food", "travel", "navigation"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

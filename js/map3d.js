@@ -89,6 +89,7 @@ export class FoodMap3D {
     this._dragging = false;
     this._moved = false;
     this._lastButton = 0;
+    this._orbitOnly = false;
     this._downAt = 0;
     this._last = { x: 0, y: 0 };
     this._pinch = null;
@@ -349,8 +350,23 @@ export class FoodMap3D {
     this._tweenTo(this._target, this._range, this._pitch, 0, 380);
   }
 
-  focusOn(lat, lng, { range = 520, pitch = -70 } = {}) {
-    this._tweenTo({ lat, lng }, range, pitch, this._heading, 700);
+  // offsetYPx lifts the target above the screen centre so a marker stays
+  // visible when a bottom sheet covers part of the map.
+  focusOn(lat, lng, { range = 520, pitch = -70, offsetYPx = 0 } = {}) {
+    let target = { lat, lng };
+    if (offsetYPx && this._canvas) {
+      const mpp = (2 * range * Math.tan((this._fov() / 2) * Math.PI / 180)) / this._canvas.clientHeight;
+      const ground = (mpp * Math.abs(offsetYPx)) / Math.max(0.4, Math.sin((Math.abs(pitch) * Math.PI) / 180));
+      const h = (this._heading * Math.PI) / 180;
+      const cosLat = Math.cos((lat * Math.PI) / 180) || 0.9;
+      // Positive offsetY means "make room at the bottom": move the camera
+      // target down-screen, which pushes the point up the screen.
+      target = {
+        lat: lat - (ground * Math.cos(h)) / 111320,
+        lng: lng - (ground * Math.sin(h)) / (111320 * cosLat),
+      };
+    }
+    this._tweenTo(target, range, pitch, this._heading, 700);
   }
 
   setPickMode(active) {
@@ -550,11 +566,11 @@ export class FoodMap3D {
   }
 
   _onPointerDown(e) {
-    // Mouse: left and right both drive the camera (right is the usual gesture
-    // in 3D viewers), middle is ignored. Only a left-button release counts as
-    // a tap on a pin.
-    if (e.pointerType === 'mouse' && e.button === 1) return;
+    // Mouse: left orbits/tilts, right slides the camera across the city,
+    // middle is ignored. Only a left-button release counts as a tap on a pin.
+    if (e.pointerType === 'mouse' && e.button === 1) return; // middle: nothing
     this._lastButton = e.pointerType === 'mouse' ? e.button : 0;
+    this._orbitOnly = this._lastButton === 2; // right button: pan only
     this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { this._canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
 
@@ -564,7 +580,8 @@ export class FoodMap3D {
       this._downAt = performance.now();
       const p = this._localPoint(e);
       this._last = { x: e.clientX, y: e.clientY };
-      this._startLongPress(p);
+      // Long-press to drop a pin belongs to the left button / a finger only.
+      if (!this._orbitOnly) this._startLongPress(p);
     } else if (this._pointers.size === 2) {
       this._dragging = false;
       this._cancelLongPress();
@@ -623,7 +640,31 @@ export class FoodMap3D {
     }
     if (!dx && !dy) return;
 
-    // Drag grabs the city: horizontal spin, vertical tilt.
+    if (this._orbitOnly) {
+      // Right-button drag slides the city sideways: the target moves, the
+      // camera keeps its heading and pitch.
+      const mpp =
+        (2 * this._range * Math.tan((this._fov() / 2) * Math.PI / 180)) / this._canvas.clientHeight;
+      const pitchRad = Math.abs(this._pitch) * Math.PI / 180;
+      const groundPerPx = mpp / Math.max(0.4, Math.sin(pitchRad));
+      const h = (this._heading * Math.PI) / 180;
+      // Content follows the cursor: drag right pulls the view west, drag down
+      // pulls it north.
+      const east = (-dx * Math.cos(h) - dy * Math.sin(h)) * groundPerPx;
+      const north = (dx * Math.sin(h) + dy * Math.cos(h)) * groundPerPx;
+      this._cameraTo(
+        {
+          lat: this._target.lat + north / 111320,
+          lng: this._target.lng + east / (111320 * Math.cos((this._target.lat * Math.PI) / 180)),
+        },
+        this._range,
+        this._pitch,
+        this._heading
+      );
+      return;
+    }
+
+    // Left drag grabs the city: horizontal spin, vertical tilt.
     this._cameraTo(
       this._target,
       this._range,
@@ -659,6 +700,7 @@ export class FoodMap3D {
       this._last = { x: p.x, y: p.y };
       this._dragging = true;
     }
+    if (!this._pointers.size) this._orbitOnly = false;
   }
 
   _fov() {

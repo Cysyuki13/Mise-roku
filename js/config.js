@@ -1,7 +1,7 @@
 // App-wide constants. The 3D viewer settings mirror the working setup from the
 // Teiji HK transit project (Cesium + Lands Department 3D Tiles, f2 tileset).
 export const APP = {
-  version: '2.0.0',
+  version: '2.2.0',
 
   // Cesium runtime. Loaded lazily so the first paint of the app is light.
   cesiumBaseUrl: 'https://cdn.jsdelivr.net/npm/cesium@1.128.0/Build/Cesium/',

@@ -2,7 +2,8 @@
 
 A small, offline-first web app for keeping a personal list of Hong Kong food
 places, pinned on the real 3D map of Hong Kong (Cesium + Lands Department 3D
-Tiles). Available in English and Traditional Chinese (Hong Kong).
+Tiles). Traditional Chinese (Hong Kong) is the default language; English is
+available from Settings.
 
 ## Run it
 
@@ -22,14 +23,32 @@ Any static server is fine (`npx serve`, nginx, etc.). It needs outbound access t
 
 - One finger drag — spin the city and tilt the camera.
 - Two fingers — pinch to zoom, drag to pan.
-- Mouse: left **or right** drag orbits, the wheel zooms.
+- Mouse: left-drag orbits and tilts; right-drag slides the map sideways (and
+  up/down) with the heading unchanged, like grabbing the ground; the wheel zooms.
 - Keyboard: arrow keys pan, `+` / `-` zoom.
-- Long press for 1.5 seconds — drop a pin at that spot (a ring shows progress).
+- Hold the **left** button (or a finger) for 1.5 seconds — drop a pin at that spot
+  (a ring shows progress). Right-button drag never drops a pin.
 - Tap a pin — open the details sheet.
 - The house button resets the camera; **N** snaps back to north-up.
 
 You can also press **Add a place** in the dock, which enters the same pick mode
 and asks you to long-press the map.
+
+## Install on a phone
+
+The folder is a PWA: `manifest.webmanifest` plus `sw.js` (app-shell cache) and
+the icons under `icons/`. Serve it over HTTPS (or `localhost`) and open it in
+Mobile Chrome or Mobile Safari.
+
+- **Android / Chrome** — a small “Install” prompt may appear; otherwise open
+  the menu and choose “Install app”.
+- **iPhone / iPad** — Share → “Add to Home Screen”.
+- **In the app** — Settings → “Install app” fires the browser prompt when one
+  is available, and shows the manual steps when it is not. Once installed the
+  page opens full-screen, without browser chrome.
+
+The service worker uses network-first fetching, so editing files still shows
+up immediately; the cached shell is only used when the network is gone.
 
 ## Searching restaurants
 
@@ -39,21 +58,36 @@ district) and the app queries Photon (OpenStreetMap) with the Hong Kong
 bounding box and the `restaurant` / `fast_food` / `cafe` tags, then lists the
 matches:
 
-- **Tap a row** — the camera flies there and a temporary pin marks the spot.
+- **Tap a row** — the camera flies there, a temporary pin marks the spot, and
+  a sheet opens with the online record: category, district, address and
+  coordinates, plus links to the OSM object, OpenRice and Google Maps.
+- **One-finger swipe** — pull the sheet down a little and it collapses to a
+  name bar; swipe up on that bar to open it again. A long swipe down (or × /
+  Back to free view) closes it for good and clears the pin. The camera stays
+  over the restaurant.
 - **Tap ＋** — opens the add form with name, address and coordinates already
   filled in, so saving is one tap.
 - **Esc / ×** — clears the search and returns to your saved places.
 
+Names and addresses come back in the local form (`皇后大道東 Queen's Road East,
+灣仔區 Wan Chai District`) and are shown Chinese-first; in English mode the
+Latin part leads instead. Only places inside Hong Kong are listed — the bbox
+rectangle also covers Shenzhen, so out-of-territory hits are filtered out and
+counted in the “nothing in Hong Kong matches” message instead of sending the
+camera off the 3D tiles.
+
 Results come from OpenStreetMap, so coverage is good but not exhaustive; a
-restaurant that is not in OSM will not appear. Each keystroke is debounced (380 ms) and
+restaurant that is not in OSM will not appear. Photon does not expose price, rating or contact details, so those rows read
+“not provided”; the sheet links out to OpenRice and Google Maps for the current
+numbers. Each keystroke is debounced (380 ms) and
 queries are cancelled when superseded; nothing about the search is stored.
 
 ## Language and settings
 
 The gear icon opens Settings:
 
-- **Language** — English / 繁體中文. The choice is remembered; first launch follows
-  the browser language (`zh-*` → Traditional Chinese).
+- **Language** — 繁體中文 / English. Traditional Chinese is the default and the
+  choice is remembered.
 - **3D detail** — Performance / Balanced / High. Controls the tile screen-space
   error and render resolution; use Performance on older phones.
 - **Clear all saved places** — wipes the local list after a confirmation.

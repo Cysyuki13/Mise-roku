@@ -1,10 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-Hant-HK">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e12" />
   <title>HK Food Map · 香港搵食地圖</title>
+  <meta name="description" content="Pin Hong Kong restaurants on the Lands Department 3D map." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="搵食地圖" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -13,8 +21,8 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-text">
-        <h1 data-i18n="app.title">HK Food Map</h1>
-        <p data-i18n="app.subtitle">Keep track of your favourite food spots, in 3D</p>
+        <h1 data-i18n="app.title">香港搵食地圖</h1>
+        <p data-i18n="app.subtitle">記低心水餐廳，用三維地圖慢慢睇</p>
       </div>
     </div>
     <button id="settingsBtn" class="round-btn" type="button" data-i18n-title="nav.settings">
@@ -40,18 +48,18 @@
   </div>
 
   <div id="pickBanner" class="pick-banner" hidden>
-    <span data-i18n="pick.banner">Pick mode · long-press the map for 1.5 seconds to drop a pin</span>
-    <button id="pickCancelBtn" class="pick-cancel" type="button" data-i18n="pick.cancel">Cancel</button>
+    <span data-i18n="pick.banner">選點模式 · 在地圖上長按 1.5 秒放低標記</span>
+    <button id="pickCancelBtn" class="pick-cancel" type="button" data-i18n="pick.cancel">取消</button>
   </div>
 
   <div id="mapOverlay" class="map-overlay">
     <div class="spinner" aria-hidden="true"></div>
-    <p id="mapOverlayText" data-i18n="map.loading">Loading the 3D map…</p>
+    <p id="mapOverlayText" data-i18n="map.loading">三維地圖載入中…</p>
     <div class="map-overlay-bar"><i id="mapOverlayFill"></i></div>
-    <button id="mapRetryBtn" class="map-retry" type="button" data-i18n="map.retry" hidden>Retry</button>
+    <button id="mapRetryBtn" class="map-retry" type="button" data-i18n="map.retry" hidden>重試</button>
   </div>
 
-  <div class="map-hint" id="mapHint" data-i18n="map.hint">Drag to orbit · pinch or scroll to zoom · long-press to pick a spot</div>
+  <div class="map-hint" id="mapHint" data-i18n="map.hint">左鍵拖曳旋轉 · 右鍵拖曳平移 · 長按可選點</div>
 
   <section id="dock" class="dock">
     <button id="dockHandle" class="dock-handle" type="button" aria-expanded="false">
@@ -64,7 +72,7 @@
           <circle cx="10.5" cy="10.5" r="6.5" />
           <path d="m15.5 15.5 4.5 4.5" />
         </svg>
-        <input id="searchInput" type="search" autocomplete="off" data-i18n-placeholder="search.placeholder" />
+        <input id="searchInput" type="search" autocomplete="off" data-i18n-placeholder="search.placeholder" placeholder="搜尋香港餐廳、菜式或地區…" />
         <button id="clearSearchBtn" class="clear-search" type="button" hidden>×</button>
       </label>
 
@@ -76,7 +84,7 @@
 
       <button id="addBtn" class="bar-btn primary" type="button">
         <span class="plus" aria-hidden="true">＋</span>
-        <span data-i18n="dock.add">Add a place</span>
+        <span data-i18n="dock.add">加地點</span>
       </button>
     </div>
 
@@ -96,15 +104,36 @@
     </div>
 
     <div class="list-head">
-      <h2 id="listTitle" data-i18n="dock.listTitle">Saved places</h2>
+      <h2 id="listTitle" data-i18n="dock.listTitle">已收藏地點</h2>
       <span id="countLabel" class="count-label"></span>
     </div>
 
     <ul id="placeList" class="place-list"></ul>
 
     <div id="emptyState" class="empty-state">
-      <h3 data-i18n="dock.emptyTitle">Nothing saved yet</h3>
-      <p data-i18n="dock.emptyBody">Long-press the map for 1.5 seconds, or tap “Add a place” to pin your first restaurant.</p>
+      <h3 data-i18n="dock.emptyTitle">仲未收藏任何地點</h3>
+      <p data-i18n="dock.emptyBody">在地圖上長按 1.5 秒，或者按「加地點」，就釘低第一間餐廳。</p>
+    </div>
+  </section>
+
+  <section id="placeSheet" class="place-sheet" hidden aria-live="polite">
+    <div id="sheetGrab" class="sheet-grab" aria-hidden="true"><span></span></div>
+    <header class="sheet-head">
+      <div class="sheet-head-text">
+        <p id="sheetKicker" class="sheet-kicker"></p>
+        <h2 id="sheetName"></h2>
+        <p id="sheetMeta" class="sheet-meta"></p>
+      </div>
+      <button id="sheetClose" class="close-btn" type="button" data-i18n-title="sheet.close" aria-label="Close">×</button>
+    </header>
+
+    <div id="sheetFacts" class="sheet-facts"></div>
+    <div id="sheetLinks" class="sheet-links"></div>
+    <p id="sheetNote" class="sheet-note"></p>
+
+    <div class="sheet-actions">
+      <button id="sheetExit" class="secondary-btn" type="button" data-i18n="sheet.exit">返回自由視角</button>
+      <button id="sheetSave" class="primary-btn" type="button" data-i18n="sheet.save">收藏這個地點</button>
     </div>
   </section>
 
@@ -202,8 +231,8 @@
         <h3 data-i18n="settings.language">Language</h3>
         <p class="settings-hint" data-i18n="settings.languageHint">The interface switches instantly.</p>
         <div class="segmented" id="langSegmented" role="group">
-          <button type="button" data-lang="en" data-i18n="settings.langEnglish">English</button>
           <button type="button" data-lang="zh-HK" data-i18n="settings.langChinese">繁體中文</button>
+          <button type="button" data-lang="en" data-i18n="settings.langEnglish">English</button>
         </div>
       </section>
 
@@ -221,6 +250,12 @@
         <h3 data-i18n="settings.data">Your data</h3>
         <p class="settings-hint" data-i18n="settings.dataHint">All places stay on this device.</p>
         <button id="clearAllBtn" class="danger-btn wide" type="button" data-i18n="settings.clear">Delete all saved places</button>
+      </section>
+
+      <section class="settings-section">
+        <h3 data-i18n="settings.install">Install app</h3>
+        <p class="settings-hint" data-i18n="settings.installHint">Add it to your home screen for a full-screen map.</p>
+        <button id="installAppBtn" class="secondary-btn wide" type="button" data-i18n="settings.installBtn">Install app</button>
       </section>
 
       <section class="settings-section">

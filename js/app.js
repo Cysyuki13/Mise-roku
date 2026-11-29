@@ -28,9 +28,98 @@ const state = {
   search: {
     query: '',
     items: [],
+    hidden: 0, // results found but outside Hong Kong
     status: 'idle', // idle | loading | done | error
   },
+  installPrompt: null,
+  preview: null, // search result currently shown in the place sheet
+  previewDockExpanded: false,
 };
+
+let previewToken = 0;
+
+// The place sheet can be pulled down to a 96 px name bar and swiped back up.
+const SHEET_PEEK_PX = 96;
+let sheetPeeked = false;
+
+function sheetMaxShift() {
+  const sheet = $('#placeSheet');
+  return Math.max(0, sheet.offsetHeight - SHEET_PEEK_PX);
+}
+
+function applySheetShift(y) {
+  $('#placeSheet').style.setProperty('--sheet-y', `${Math.max(0, Math.round(y))}px`);
+}
+
+function openSheet() {
+  sheetPeeked = false;
+  $('#placeSheet').classList.remove('is-peek');
+  applySheetShift(0);
+}
+
+function peekSheet() {
+  sheetPeeked = true;
+  $('#placeSheet').classList.add('is-peek');
+  applySheetShift(sheetMaxShift());
+}
+
+function resetSheet() {
+  sheetPeeked = false;
+  const sheet = $('#placeSheet');
+  sheet.classList.remove('is-peek', 'is-dragging');
+  applySheetShift(0);
+}
+
+function setupSheetDrag() {
+  const sheet = $('#placeSheet');
+  const handle = $('#sheetGrab');
+  const head = sheet.querySelector('.sheet-head');
+  let drag = null;
+
+  const onDown = (event) => {
+    if (event.button != null && event.button !== 0) return;
+    if (event.target.closest('button, a, input, select, textarea')) return;
+    drag = { startY: event.clientY, base: sheetPeeked ? sheetMaxShift() : 0 };
+    sheet.classList.add('is-dragging');
+    try { sheet.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+  };
+
+  const onMove = (event) => {
+    if (!drag) return;
+    if (event.cancelable) event.preventDefault();
+    const y = drag.base + event.clientY - drag.startY;
+    applySheetShift(Math.min(sheetMaxShift() + 28, Math.max(0, y)));
+  };
+
+  const onUp = (event) => {
+    if (!drag) return;
+    const dy = event.clientY - drag.startY;
+    sheet.classList.remove('is-dragging');
+    const startedPeeked = sheetPeeked;
+    if (startedPeeked) {
+      if (dy < -36) openSheet();
+      else if (dy > 56) { drag = null; exitPreview(); return; }
+      else applySheetShift(sheetMaxShift());
+    } else if (dy > 160) {
+      drag = null;
+      exitPreview();
+      return;
+    } else if (dy > 72) {
+      peekSheet();
+    } else {
+      applySheetShift(0);
+    }
+    drag = null;
+  };
+
+  [handle, head].forEach((el) => {
+    el.addEventListener('pointerdown', onDown);
+  });
+  sheet.addEventListener('pointermove', onMove);
+  sheet.addEventListener('pointerup', onUp);
+  sheet.addEventListener('pointercancel', onUp);
+}
+
 
 const SEARCH_DEBOUNCE_MS = 380;
 let searchTimer = 0;
@@ -51,12 +140,33 @@ function stars(rating) {
   return '★'.repeat(rating) + '☆'.repeat(5 - rating);
 }
 
-function showToast(message) {
+function showToast(message, duration = 2400) {
   const toast = $('#toast');
   toast.textContent = message;
   toast.hidden = false;
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => { toast.hidden = true; }, 2400);
+  showToast.timer = setTimeout(() => { toast.hidden = true; }, duration);
+}
+
+function isStandalone() {
+  return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+}
+
+async function installApp() {
+  if (isStandalone()) {
+    showToast(t('settings.installed'));
+    return;
+  }
+  const prompt = state.installPrompt;
+  if (prompt) {
+    prompt.prompt();
+    const choice = await prompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    state.installPrompt = null;
+    if (choice.outcome === 'accepted') showToast(t('settings.installed'));
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  showToast(t(ios ? 'settings.installIos' : 'settings.installManual'), 7000);
 }
 
 function openModal(id) {
@@ -239,9 +349,10 @@ async function runSearch(q) {
   renderList();
 
   try {
-    const items = await searchPlacesOnline(q, controller.signal);
+    const result = await searchPlacesOnline(q, controller.signal);
     if (token !== searchToken) return;
-    state.search.items = items;
+    state.search.items = result.items;
+    state.search.hidden = result.hidden;
     state.search.status = 'done';
   } catch {
     // A superseded request is already replaced by the next token; anything
@@ -255,13 +366,63 @@ async function runSearch(q) {
   renderList();
 }
 
+const HK_DISTRICTS = [
+  '中西區', '灣仔', '東區', '南區', '油尖旺', '深水埗', '九龍城', '黃大仙', '觀塘',
+  '葵青', '荃灣', '屯門', '元朗', '北區', '大埔', '沙田', '西貢', '離島',
+  'central and western', 'wan chai', 'eastern district', 'southern district',
+  'yau tsim mong', 'sham shui po', 'kowloon city', 'wong tai sin', 'kwun tong',
+  'kwai tsing', 'tsuen wan', 'tuen mun', 'yuen long', 'north district',
+  'tai po', 'sha tin', 'sai kung', 'islands district',
+];
+
+// The bbox is a rectangle, and Hong Kong's rectangle overlaps Shenzhen. Photon
+// happily returns those, so keep only places that are actually in HK.
+function isHongKongPlace(p, lat, lng) {
+  const text = [p.state, p.city, p.district, p.county, p.locality]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  // Sparse POIs carry no address at all; keep the ones south of the border.
+  if (!text) return Number.isFinite(lat) && lat < 22.5 && lng > 113.82 && lng < 114.46;
+  if (text.includes('hong kong') || text.includes('香港')) return true;
+  if (/shenzhen|guangdong|macau|深圳|廣東|澳門/.test(text)) return false;
+  return HK_DISTRICTS.some((name) => text.includes(name.toLowerCase()));
+}
+
+// OSM names in HK are usually "中文 English"; lead with the Chinese part and
+// drop the trailing Latin name, which is what a Chinese-first reader expects.
+function displayName(name) {
+  const match = String(name).match(/^([\u3400-\u9fff][^A-Za-z]*?)\s+[A-Za-z]/);
+  const zh = match?.[1]?.trim();
+  return zh && zh.length >= 2 ? zh : String(name).trim();
+}
+
+function placeName(item) {
+  const raw = item.rawName || '';
+  if (getLanguage() !== 'en') return displayName(raw);
+  const latin = raw.match(/[A-Za-z][A-Za-z0-9&'.,()\- ]*$/);
+  if (latin && /[\u3400-\u9fff]/.test(raw) && latin[0].trim().length > 1) return latin[0].trim();
+  return raw;
+}
+
+function placeAddress(item) {
+  const raw = item.rawAddress || '';
+  if (getLanguage() !== 'en') return raw;
+  return raw
+    .split(', ')
+    .map((part) => part.replace(/^[\u3400-\u9fff][^A-Za-z]*\s+/, '').trim() || part)
+    .join(', ');
+}
+
 async function searchPlacesOnline(q, signal) {
   const { west, south, east, north } = APP.bounds;
   const params = new URLSearchParams({
     q,
     limit: String(APP.searchLimit),
     bbox: `${west},${south},${east},${north}`,
-    lang: 'en',
+    // "default" gives the local (usually bilingual, Chinese-first) names,
+    // unlike "en" which strips them down to the Latin transliteration.
+    lang: 'default',
   });
   APP.searchOsmTags.forEach((tag) => params.append('osm_tag', tag));
 
@@ -271,15 +432,21 @@ async function searchPlacesOnline(q, signal) {
 
   const seen = new Set();
   const items = [];
+  let hidden = 0;
   for (const feature of json?.features || []) {
     const p = feature.properties || {};
     if (!p.name) continue;
-    const key = `${p.osm_type || 'n'}${p.osm_id || p.name}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
 
     const coords = feature.geometry?.coordinates || [];
     if (!Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) continue;
+    if (!isHongKongPlace(p, coords[1], coords[0])) {
+      hidden += 1;
+      continue;
+    }
+
+    const key = `${p.osm_type || 'n'}${p.osm_id || p.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
 
     const street = [p.housenumber, p.street || (p.name === p.street ? '' : '')].filter(Boolean).join(' ');
     const area = p.district || p.city || p.locality || '';
@@ -287,15 +454,20 @@ async function searchPlacesOnline(q, signal) {
 
     items.push({
       key,
-      name: p.name,
-      address,
+      rawName: p.name,
+      rawAddress: address,
+      street: p.street || '',
+      district: p.district || p.city || p.locality || '',
       lat: coords[1],
       lng: coords[0],
       category: p.osm_value || '',
       cuisine: p.osm_value === 'cafe' ? 'cafe' : p.osm_value === 'fast_food' ? 'street' : '',
+      osmType: (p.osm_type || 'N').toUpperCase(),
+      osmId: p.osm_id || '',
+      tags: null,
     });
   }
-  return items;
+  return { items, hidden };
 }
 
 function categoryLabel(item) {
@@ -323,7 +495,10 @@ function renderSearchResults() {
   }
   if (!items.length) {
     count.textContent = '';
-    list.innerHTML = `<li class="no-results">${escapeHtml(t('search.empty', { q: query.trim() }))}</li>`;
+    const message = state.search.hidden
+      ? t('search.emptyLocal', { q: query.trim(), n: state.search.hidden })
+      : t('search.empty', { q: query.trim() });
+    list.innerHTML = `<li class="no-results">${escapeHtml(message)}</li>`;
     return;
   }
 
@@ -339,8 +514,8 @@ function renderSearchResults() {
       <li class="place-card search-card" data-index="${index}" tabindex="0" role="button">
         <i class="card-dot" style="background:${color}"></i>
         <div class="card-main">
-          <h3>${escapeHtml(item.name)}</h3>
-          <p class="card-meta">${escapeHtml(categoryLabel(item))}${item.address ? ` · ${escapeHtml(item.address)}` : ''}</p>
+          <h3>${escapeHtml(placeName(item))}</h3>
+          <p class="card-meta">${escapeHtml(categoryLabel(item))}${placeAddress(item) ? ` · ${escapeHtml(placeAddress(item))}` : ''}</p>
         </div>
         <button class="card-add ${saved ? 'is-saved' : ''}" type="button" data-index="${index}" aria-label="${escapeHtml(t('search.save'))}" title="${escapeHtml(t('search.save'))}">${saved ? '✓' : '+'}</button>
       </li>
@@ -371,16 +546,124 @@ function renderSearchResults() {
 
 function previewSearchResult(item) {
   if (!item) return;
+  if (!state.preview) {
+    state.previewDockExpanded = $('#dock').classList.contains('expanded');
+  }
+  state.preview = item;
   state.map?.showPickMarker(item.lat, item.lng);
-  state.map?.focusOn(item.lat, item.lng, { range: 760, pitch: -62 });
   setDockExpanded(false);
+  document.body.classList.add('previewing');
+  $('#placeSheet').hidden = false;
+  openSheet();
+  renderPlaceSheet();
+  // Leave the pin in the part of the map the sheet does not cover.
+  const sheetHeight = $('#placeSheet').getBoundingClientRect().height;
+  state.map?.focusOn(item.lat, item.lng, {
+    range: 760,
+    pitch: -62,
+    offsetYPx: Math.round(sheetHeight / 2),
+  });
+
+}
+
+function exitPreview() {
+  if (!state.preview) return;
+  previewToken += 1;
+  // Closing the sheet leaves the camera where it is: the user keeps the
+  // restaurant in view and simply gets the map controls back.
+  state.map?.clearPickMarker();
+  state.preview = null;
+  $('#placeSheet').hidden = true;
+  resetSheet();
+  document.body.classList.remove('previewing');
+  setDockExpanded(state.previewDockExpanded);
+}
+
+function osmObjectUrl(item) {
+  if (!item?.osmId) return null;
+  const kind = { N: 'node', W: 'way', R: 'relation' }[item.osmType];
+  return kind ? `https://www.openstreetmap.org/${kind}/${item.osmId}` : null;
+}
+
+function placeLinks(item) {
+  const links = [];
+  const osm = osmObjectUrl(item);
+  if (osm) links.push({ href: osm, label: 'OpenStreetMap' });
+  const name = placeName(item);
+  links.push({
+    href: `https://www.openrice.com/zh/hongkong/restaurants?what=${encodeURIComponent(name)}`,
+    label: 'OpenRice',
+  });
+  links.push({
+    href: `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`,
+    label: t('sheet.maps'),
+  });
+  return links;
+}
+
+function renderPlaceSheet() {
+  const item = state.preview;
+  if (!item) return;
+  $('#sheetKicker').textContent = t('sheet.kicker');
+  $('#sheetName').textContent = placeName(item);
+  const meta = [categoryLabel(item), placeAddress(item)].filter(Boolean).join(' · ');
+  $('#sheetMeta').textContent = meta;
+
+  const tags = item.tags || {};
+  const price =
+    tags.price_range || tags.price || tags['price:range'] || '';
+  const rating = tags.stars || tags.rating || '';
+  const phone = tags.phone || tags['contact:phone'] || '';
+  const hours = tags.opening_hours || '';
+  const website = tags.website || tags['contact:website'] || '';
+  const empty = (text) => `<dd class="is-empty">${escapeHtml(text)}</dd>`;
+
+  const value = (text) => (text ? escapeHtml(String(text)) : null);
+  const facts = [
+    { key: 'sheet.category', html: value(categoryLabel(item)) },
+    { key: 'sheet.area', html: value(item.district) },
+    { key: 'sheet.price', html: value(price) },
+    { key: 'sheet.rating', html: value(rating) },
+    { key: 'sheet.address', html: value(placeAddress(item)), wide: true },
+    { key: 'sheet.coords', html: `${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}` },
+  ];
+  if (phone) facts.push({ key: 'sheet.phone', html: value(phone) });
+  if (hours) facts.push({ key: 'sheet.hours', html: value(hours), wide: true });
+
+  $('#sheetFacts').innerHTML = facts
+    .map((fact) => {
+      const empty = fact.html === null;
+      const cls = `sheet-fact${fact.wide ? ' is-wide' : ''}`;
+      const body = empty
+        ? `<dd class="is-empty">${escapeHtml(t('sheet.unknown'))}</dd>`
+        : `<dd>${fact.html}</dd>`;
+      return `<div class="${cls}"><dt>${escapeHtml(t(fact.key))}</dt>${body}</div>`;
+    })
+    .join('');
+
+  const links = placeLinks(item);
+  if (website && isHttpUrl(website)) links.unshift({ href: website, label: t('sheet.website') });
+  $('#sheetLinks').innerHTML = links
+    .map(
+      (link) =>
+        `<a class="sheet-link" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)} ↗</a>`
+    )
+    .join('');
+
+  $('#sheetNote').textContent = t('sheet.note');
+}
+
+function savePreviewedPlace() {
+  const item = state.preview;
+  if (!item) return;
+  saveSearchResult(item);
 }
 
 function saveSearchResult(item) {
   if (!item) return;
   openForm({ point: { lat: item.lat, lng: item.lng } });
-  $('#nameInput').value = item.name;
-  $('#addressInput').value = item.address || '';
+  $('#nameInput').value = placeName(item);
+  $('#addressInput').value = placeAddress(item);
   if (item.cuisine) $('#cuisineInput').value = item.cuisine;
 }
 
@@ -524,6 +807,8 @@ function handleSubmit(event) {
   closeModal('formModal');
   state.pendingPick = null;
   showToast(t('toast.saved'));
+
+  if (state.preview) exitPreview();
 
   syncMap();
   if (Number.isFinite(Number(record.lat))) {
@@ -700,6 +985,11 @@ function renderSettings() {
     button.classList.toggle('is-active', button.dataset.detail === state.settings.detail);
   });
   $('#versionLabel').textContent = APP.version;
+  const installBtn = $('#installAppBtn');
+  if (installBtn) {
+    installBtn.disabled = isStandalone();
+    installBtn.textContent = t(isStandalone() ? 'settings.installed' : 'settings.installBtn');
+  }
 }
 
 function changeLanguage(lang) {
@@ -714,6 +1004,10 @@ function changeLanguage(lang) {
   renderSettings();
   if (!$('#detailModal').classList.contains('hidden')) openDetail($('#detailModal').dataset.id);
   if (!$('#confirmModal').classList.contains('hidden')) renderConfirm();
+  if (state.preview) {
+    renderPlaceSheet();
+    if (sheetPeeked) applySheetShift(sheetMaxShift());
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -796,6 +1090,12 @@ function setupUi() {
     }
   });
 
+  // Place sheet (online details for a search result)
+  setupSheetDrag();
+  $('#sheetClose').addEventListener('click', () => exitPreview());
+  $('#sheetExit').addEventListener('click', () => exitPreview());
+  $('#sheetSave').addEventListener('click', savePreviewedPlace);
+
   // Add / form
   $('#addBtn').addEventListener('click', () => openForm());
   $('#favoriteForm').addEventListener('submit', handleSubmit);
@@ -823,6 +1123,17 @@ function setupUi() {
   });
 
   // Settings
+  $('#installAppBtn').addEventListener('click', installApp);
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    state.installPrompt = event;
+  });
+  window.addEventListener('appinstalled', () => {
+    state.installPrompt = null;
+    renderSettings();
+    showToast(t('settings.installed'));
+  });
+
   $('#settingsBtn').addEventListener('click', () => {
     renderSettings();
     openModal('settingsModal');
@@ -885,7 +1196,9 @@ function setupUi() {
     if (open) {
       closeModal(open.id);
       if (open.id === 'formModal' && state.pickMode) exitPickMode();
+      return;
     }
+    if (state.preview) exitPreview();
   });
 
   // The hint fades on its own, or as soon as the map is touched. A tap on the
@@ -900,6 +1213,7 @@ function setupUi() {
   // Keep layout correct when the mobile address bar collapses.
   window.addEventListener('resize', () => {
     document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
+    if (sheetPeeked) applySheetShift(sheetMaxShift());
   });
   window.dispatchEvent(new Event('resize'));
 }
@@ -956,6 +1270,17 @@ function setupMap() {
 
 setLanguage(guessLanguage());
 applyTranslations(document);
+
+// PWA: installable from the browser; network-first service worker so edits
+// are visible immediately and the shell still opens offline.
+if ('serviceWorker' in navigator) {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (location.protocol === 'https:' || local) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+}
 fillSelectOptions();
 buildChips();
 buildStars();
