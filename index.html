@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e12" />
+  <title>HK Food Map · 香港搵食地圖</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="map" class="map-root"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-text">
+        <h1 data-i18n="app.title">HK Food Map</h1>
+        <p data-i18n="app.subtitle">Keep track of your favourite food spots, in 3D</p>
+      </div>
+    </div>
+    <button id="settingsBtn" class="round-btn" type="button" data-i18n-title="nav.settings">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9.1 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 9.1a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+  </header>
+
+  <div class="map-controls" role="group">
+    <button id="zoomInBtn" class="map-btn" type="button" data-i18n-title="map.zoomIn">+</button>
+    <button id="zoomOutBtn" class="map-btn" type="button" data-i18n-title="map.zoomOut">−</button>
+    <button id="northBtn" class="map-btn compass" type="button" data-i18n-title="map.north">
+      <span>N</span>
+    </button>
+    <button id="resetBtn" class="map-btn" type="button" data-i18n-title="map.reset">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5" />
+        <path d="M5.5 9.5V20h13V9.5" />
+      </svg>
+    </button>
+  </div>
+
+  <div id="pickBanner" class="pick-banner" hidden>
+    <span data-i18n="pick.banner">Pick mode · long-press the map for 1.5 seconds to drop a pin</span>
+    <button id="pickCancelBtn" class="pick-cancel" type="button" data-i18n="pick.cancel">Cancel</button>
+  </div>
+
+  <div id="mapOverlay" class="map-overlay">
+    <div class="spinner" aria-hidden="true"></div>
+    <p id="mapOverlayText" data-i18n="map.loading">Loading the 3D map…</p>
+    <div class="map-overlay-bar"><i id="mapOverlayFill"></i></div>
+    <button id="mapRetryBtn" class="map-retry" type="button" data-i18n="map.retry" hidden>Retry</button>
+  </div>
+
+  <div class="map-hint" id="mapHint" data-i18n="map.hint">Drag to orbit · pinch or scroll to zoom · long-press to pick a spot</div>
+
+  <section id="dock" class="dock">
+    <button id="dockHandle" class="dock-handle" type="button" aria-expanded="false">
+      <span></span>
+    </button>
+
+    <div class="dock-bar">
+      <label class="search-field">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15.5 15.5 4.5 4.5" />
+        </svg>
+        <input id="searchInput" type="search" autocomplete="off" data-i18n-placeholder="search.placeholder" />
+        <button id="clearSearchBtn" class="clear-search" type="button" hidden>×</button>
+      </label>
+
+      <button id="filterBtn" class="bar-btn icon-only" type="button" data-i18n-title="search.filters" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 6h16M7 12h10M10 18h4" />
+        </svg>
+      </button>
+
+      <button id="addBtn" class="bar-btn primary" type="button">
+        <span class="plus" aria-hidden="true">＋</span>
+        <span data-i18n="dock.add">Add a place</span>
+      </button>
+    </div>
+
+    <div id="filterPanel" class="filter-panel" hidden>
+      <div class="chip-group">
+        <span class="chip-label" data-i18n="filter.cuisine">Cuisine</span>
+        <div class="chip-row" id="cuisineChips"></div>
+      </div>
+      <div class="chip-group">
+        <span class="chip-label" data-i18n="filter.rating">Rating</span>
+        <div class="chip-row" id="ratingChips"></div>
+      </div>
+      <div class="chip-group">
+        <span class="chip-label" data-i18n="filter.price">Price</span>
+        <div class="chip-row" id="priceChips"></div>
+      </div>
+    </div>
+
+    <div class="list-head">
+      <h2 id="listTitle" data-i18n="dock.listTitle">Saved places</h2>
+      <span id="countLabel" class="count-label"></span>
+    </div>
+
+    <ul id="placeList" class="place-list"></ul>
+
+    <div id="emptyState" class="empty-state">
+      <h3 data-i18n="dock.emptyTitle">Nothing saved yet</h3>
+      <p data-i18n="dock.emptyBody">Long-press the map for 1.5 seconds, or tap “Add a place” to pin your first restaurant.</p>
+    </div>
+  </section>
+
+  <div id="formModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="formModal"></div>
+    <div class="modal-card">
+      <header>
+        <h2 id="formTitle" data-i18n="form.addTitle">Add a food spot</h2>
+        <button class="close-btn" type="button" data-close-modal="formModal" aria-label="Close">×</button>
+      </header>
+
+      <form id="favoriteForm">
+        <input type="hidden" id="recordId" />
+
+        <label class="field">
+          <span data-i18n="form.name">Restaurant name</span>
+          <input id="nameInput" required data-i18n-placeholder="form.namePlaceholder" maxlength="80" />
+        </label>
+
+        <label class="field">
+          <span data-i18n="form.address">Address / district</span>
+          <input id="addressInput" data-i18n-placeholder="form.addressPlaceholder" maxlength="120" />
+        </label>
+
+        <div class="pick-row">
+          <button id="pickOnMapBtn" class="pick-btn" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" />
+              <circle cx="12" cy="10" r="2.4" />
+            </svg>
+            <span data-i18n="form.pick">Pick on the 3D map</span>
+          </button>
+          <span id="pickedLocation" class="picked-location" data-i18n="form.notPicked">No point picked yet</span>
+        </div>
+
+        <div class="field-pair">
+          <label class="field">
+            <span data-i18n="form.cuisine">Cuisine</span>
+            <select id="cuisineInput" data-i18n-aria="form.cuisine"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="form.price">Price</span>
+            <select id="priceInput" data-i18n-aria="form.price"></select>
+          </label>
+        </div>
+
+        <fieldset class="rating-field">
+          <legend data-i18n="form.rating">Your rating</legend>
+          <div id="starPicker" class="star-picker" role="radiogroup" data-i18n-aria="form.rating"></div>
+        </fieldset>
+
+        <label class="field">
+          <span data-i18n="form.review">Note, optional</span>
+          <textarea id="reviewInput" rows="3" data-i18n-placeholder="form.reviewPlaceholder" maxlength="500"></textarea>
+        </label>
+
+        <label class="field">
+          <span data-i18n="form.links">External link, optional</span>
+          <input id="linksInput" type="url" data-i18n-placeholder="form.linksPlaceholder" />
+        </label>
+
+        <div class="modal-actions">
+          <button class="secondary-btn" type="button" data-close-modal="formModal" data-i18n="form.cancel">Cancel</button>
+          <button class="primary-btn" type="submit" data-i18n="form.save">Save place</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="detailModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="detailModal"></div>
+    <div class="modal-card">
+      <header>
+        <h2 data-i18n="detail.title">Place details</h2>
+        <button class="close-btn" type="button" data-close-modal="detailModal" aria-label="Close">×</button>
+      </header>
+      <div id="detailContent" class="detail-content"></div>
+      <div class="modal-actions split">
+        <button id="deleteBtn" class="danger-btn" type="button" data-i18n="detail.delete">Delete</button>
+        <button id="flyToBtn" class="secondary-btn" type="button" data-i18n="detail.flyTo">Show on map</button>
+        <button id="editBtn" class="primary-btn" type="button" data-i18n="detail.edit">Edit</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="settingsModal"></div>
+    <div class="modal-card settings-card">
+      <header>
+        <h2 data-i18n="settings.title">Settings</h2>
+        <button class="close-btn" type="button" data-close-modal="settingsModal" aria-label="Close">×</button>
+      </header>
+
+      <section class="settings-section">
+        <h3 data-i18n="settings.language">Language</h3>
+        <p class="settings-hint" data-i18n="settings.languageHint">The interface switches instantly.</p>
+        <div class="segmented" id="langSegmented" role="group">
+          <button type="button" data-lang="en" data-i18n="settings.langEnglish">English</button>
+          <button type="button" data-lang="zh-HK" data-i18n="settings.langChinese">繁體中文</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3 data-i18n="settings.mapDetail">3D map detail</h3>
+        <p class="settings-hint" data-i18n="settings.mapDetailHint">Higher detail loads more tiles.</p>
+        <div class="segmented" id="detailSegmented" role="group">
+          <button type="button" data-detail="performance" data-i18n="settings.detail.performance">Performance</button>
+          <button type="button" data-detail="balanced" data-i18n="settings.detail.balanced">Balanced</button>
+          <button type="button" data-detail="high" data-i18n="settings.detail.high">High detail</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3 data-i18n="settings.data">Your data</h3>
+        <p class="settings-hint" data-i18n="settings.dataHint">All places stay on this device.</p>
+        <button id="clearAllBtn" class="danger-btn wide" type="button" data-i18n="settings.clear">Delete all saved places</button>
+      </section>
+
+      <section class="settings-section">
+        <h3 data-i18n="settings.about">Credits</h3>
+        <p class="settings-hint" data-i18n="settings.aboutText">3D map data © Lands Department, HKSARG.</p>
+        <p class="settings-version"><span data-i18n="settings.version">Version</span> <code id="versionLabel"></code></p>
+      </section>
+
+      <div class="modal-actions">
+        <button class="primary-btn" type="button" data-close-modal="settingsModal" data-i18n="settings.close">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="confirmModal"></div>
+    <div class="modal-card confirm-card">
+      <h2 id="confirmTitle" data-i18n="detail.delete">Delete</h2>
+      <p id="confirmBody"></p>
+      <div class="modal-actions">
+        <button class="secondary-btn" type="button" data-close-modal="confirmModal" data-i18n="form.cancel">Cancel</button>
+        <button class="danger-btn" type="button" id="confirmOkBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
