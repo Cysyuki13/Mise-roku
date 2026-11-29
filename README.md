@@ -21,15 +21,23 @@ Any static server is fine (`npx serve`, nginx, etc.). It needs outbound access t
 
 ## Using the map
 
-- One finger drag — spin the city and tilt the camera.
-- Two fingers — pinch to zoom, drag to pan.
-- Mouse: left-drag orbits and tilts; right-drag slides the map sideways (and
-  up/down) with the heading unchanged, like grabbing the ground; the wheel zooms.
+- One finger drag — orbit: horizontal spins the heading, vertical tilts the
+  pitch (same as left-button drag on desktop).
+- Two fingers — pinch to zoom, drag both fingers together to pan: left moves
+  the camera right, down moves it forward, right moves it left, up moves it back.
+- Mouse: left-drag orbits (heading and pitch); right-drag pans 1:1 with the
+  cursor — left moves the camera right, down moves it forward, right moves it
+  left, up moves it back — at the same metres-per-pixel on both axes; the wheel
+  zooms.
 - Keyboard: arrow keys pan, `+` / `-` zoom.
 - Hold the **left** button (or a finger) for 1.5 seconds — drop a pin at that spot
   (a ring shows progress). Right-button drag never drops a pin.
 - Tap a pin — open the details sheet.
 - The house button resets the camera; **N** snaps back to north-up.
+- **2D** locks the camera to a top-down view (pitch −89.4°). It keeps the same
+  pan and rotate model — one finger / left button still rotates the heading,
+  two fingers / right button still pan, and forward is still the direction the
+  camera faces. **3D** returns to the previous tilt.
 
 You can also press **Add a place** in the dock, which enters the same pick mode
 and asks you to long-press the map.

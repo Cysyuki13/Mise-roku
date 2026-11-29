@@ -84,6 +84,8 @@ export class FoodMap3D {
     this._pitch = APP.home.pitch;
     this._heading = APP.home.heading;
     this._tween = null;
+    this._topDown = false;
+    this._pitchBeforeTop = null;
 
     this._pointers = new Map();
     this._dragging = false;
@@ -268,7 +270,7 @@ export class FoodMap3D {
     const Cesium = this._Cesium;
     this._target = this._clampTarget(target.lat, target.lng);
     this._range = clampNum(range, 35, 9000);
-    this._pitch = clampNum(pitch, -86, -6);
+    this._pitch = clampNum(pitch, -89.4, -6);
     this._heading = ((heading % 360) + 360) % 360;
 
     const point = Cesium.Cartesian3.fromDegrees(this._target.lng, this._target.lat, 0);
@@ -295,7 +297,7 @@ export class FoodMap3D {
       lat: target.lat,
       lng: target.lng,
       range: clampNum(range, 35, 9000),
-      pitch: clampNum(pitch, -86, -6),
+      pitch: clampNum(pitch, -89.4, -6),
       heading: ((heading % 360) + 360) % 360,
     };
     // Shortest way around for heading.
@@ -323,7 +325,32 @@ export class FoodMap3D {
   }
 
   resetView() {
-    this._tweenTo(APP.home, APP.home.range, APP.home.pitch, 0, 700);
+    const pitch = this._topDown ? -89.4 : APP.home.pitch;
+    this._tweenTo(APP.home, APP.home.range, pitch, 0, 700);
+  }
+
+  // 2D mode: a north-up style top view, still pannable and rotatable around
+  // the target; leaving it restores the previous tilt.
+  setTopView(on) {
+    const next = !!on;
+    if (next === this._topDown) return this._topDown;
+    if (next) {
+      this._pitchBeforeTop = this._pitch;
+      this._topDown = true;
+      this._tweenTo(this._target, this._range, -89.4, this._heading, 520);
+    } else {
+      this._topDown = false;
+      this._tweenTo(this._target, this._range, this._pitchBeforeTop ?? APP.home.pitch, this._heading, 520);
+    }
+    return this._topDown;
+  }
+
+  toggleTopView() {
+    return this.setTopView(!this._topDown);
+  }
+
+  get topView() {
+    return this._topDown;
   }
 
   // Keyboard panning: move the target by a screen-space offset, rotated by the
@@ -353,10 +380,11 @@ export class FoodMap3D {
   // offsetYPx lifts the target above the screen centre so a marker stays
   // visible when a bottom sheet covers part of the map.
   focusOn(lat, lng, { range = 520, pitch = -70, offsetYPx = 0 } = {}) {
+    const usePitch = this._topDown ? -89.4 : pitch;
     let target = { lat, lng };
     if (offsetYPx && this._canvas) {
       const mpp = (2 * range * Math.tan((this._fov() / 2) * Math.PI / 180)) / this._canvas.clientHeight;
-      const ground = (mpp * Math.abs(offsetYPx)) / Math.max(0.4, Math.sin((Math.abs(pitch) * Math.PI) / 180));
+      const ground = (mpp * Math.abs(offsetYPx)) / Math.max(0.4, Math.sin((Math.abs(usePitch) * Math.PI) / 180));
       const h = (this._heading * Math.PI) / 180;
       const cosLat = Math.cos((lat * Math.PI) / 180) || 0.9;
       // Positive offsetY means "make room at the bottom": move the camera
@@ -366,7 +394,7 @@ export class FoodMap3D {
         lng: lng - (ground * Math.sin(h)) / (111320 * cosLat),
       };
     }
-    this._tweenTo(target, range, pitch, this._heading, 700);
+    this._tweenTo(target, range, usePitch, this._heading, 700);
   }
 
   setPickMode(active) {
@@ -566,8 +594,9 @@ export class FoodMap3D {
   }
 
   _onPointerDown(e) {
-    // Mouse: left orbits/tilts, right slides the camera across the city,
-    // middle is ignored. Only a left-button release counts as a tap on a pin.
+    // Mouse: left orbits/tilts, right pans the map; middle is ignored. Touch:
+    // one finger orbits, two fingers pan and pinch. Only a left-button release
+    // counts as a tap on a pin.
     if (e.pointerType === 'mouse' && e.button === 1) return; // middle: nothing
     this._lastButton = e.pointerType === 'mouse' ? e.button : 0;
     this._orbitOnly = this._lastButton === 2; // right button: pan only
@@ -613,8 +642,9 @@ export class FoodMap3D {
       const headingRad = (this._heading * Math.PI) / 180;
       const cosLat = Math.cos((this._target.lat * Math.PI) / 180) || 0.9;
 
-      const eastMeters = -dx * metersPerPx * Math.sin(headingRad) - dy * metersPerPx * Math.cos(headingRad);
-      const northMeters = -dx * metersPerPx * Math.cos(headingRad) + dy * metersPerPx * Math.sin(headingRad);
+      // Same pan mapping as one-finger drag: content follows the fingers.
+      const eastMeters = (-dx * Math.cos(headingRad) + dy * Math.sin(headingRad)) * metersPerPx;
+      const northMeters = (dx * Math.sin(headingRad) + dy * Math.cos(headingRad)) * metersPerPx;
 
       this._cameraTo(
         {
@@ -641,17 +671,15 @@ export class FoodMap3D {
     if (!dx && !dy) return;
 
     if (this._orbitOnly) {
-      // Right-button drag slides the city sideways: the target moves, the
-      // camera keeps its heading and pitch.
+      // Right-button drag pans the camera 1:1 with the cursor: drag left moves
+      // the camera right, drag right moves it left, drag down moves it forward
+      // (north) and drag up moves it back. Both axes use the same metres-per-
+      // pixel scale, so the same drag distance covers the same ground.
       const mpp =
         (2 * this._range * Math.tan((this._fov() / 2) * Math.PI / 180)) / this._canvas.clientHeight;
-      const pitchRad = Math.abs(this._pitch) * Math.PI / 180;
-      const groundPerPx = mpp / Math.max(0.4, Math.sin(pitchRad));
       const h = (this._heading * Math.PI) / 180;
-      // Content follows the cursor: drag right pulls the view west, drag down
-      // pulls it north.
-      const east = (-dx * Math.cos(h) - dy * Math.sin(h)) * groundPerPx;
-      const north = (dx * Math.sin(h) + dy * Math.cos(h)) * groundPerPx;
+      const east = (-dx * Math.cos(h) + dy * Math.sin(h)) * mpp;
+      const north = (dx * Math.sin(h) + dy * Math.cos(h)) * mpp;
       this._cameraTo(
         {
           lat: this._target.lat + north / 111320,
@@ -664,11 +692,15 @@ export class FoodMap3D {
       return;
     }
 
-    // Left drag grabs the city: horizontal spin, vertical tilt.
+    // Left button on desktop and one finger on a phone orbit the camera:
+    // horizontal drag changes heading, vertical drag changes pitch.
+    const nextPitch = this._topDown
+      ? this._pitch
+      : clampNum(this._pitch + dy * 0.22, -86, -6);
     this._cameraTo(
       this._target,
       this._range,
-      this._pitch + dy * 0.22,
+      nextPitch,
       this._heading - dx * 0.3
     );
   }

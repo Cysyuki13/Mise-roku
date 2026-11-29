@@ -148,6 +148,15 @@ function showToast(message, duration = 2400) {
   showToast.timer = setTimeout(() => { toast.hidden = true; }, duration);
 }
 
+function renderModeButton() {
+  const button = $('#modeBtn');
+  if (!button) return;
+  const on = !!state.map?.topView;
+  button.textContent = t(on ? 'map.mode2d' : 'map.mode3d');
+  button.classList.toggle('is-on', on);
+  button.setAttribute('aria-pressed', String(on));
+}
+
 function isStandalone() {
   return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
@@ -1002,6 +1011,7 @@ function changeLanguage(lang) {
   renderPickedLabel();
   renderList();
   renderSettings();
+  renderModeButton();
   if (!$('#detailModal').classList.contains('hidden')) openDetail($('#detailModal').dataset.id);
   if (!$('#confirmModal').classList.contains('hidden')) renderConfirm();
   if (state.preview) {
@@ -1177,6 +1187,13 @@ function setupUi() {
   $('#zoomInBtn').addEventListener('click', () => state.map?.zoomBy(0.6));
   $('#zoomOutBtn').addEventListener('click', () => state.map?.zoomBy(1.65));
   $('#northBtn').addEventListener('click', () => state.map?.northUp());
+  $('#modeBtn').addEventListener('click', () => {
+    if (!state.map?.isReady) return;
+    const on = state.map.toggleTopView();
+    renderModeButton();
+    showToast(t(on ? 'map.mode2dOn' : 'map.mode3dOn'));
+  });
+
   $('#resetBtn').addEventListener('click', () => state.map?.resetView());
 
   $('#mapRetryBtn').addEventListener('click', () => location.reload());
@@ -1255,6 +1272,7 @@ function setupMap() {
   map.setQuality(state.settings.detail);
   map.setFavorites(state.favorites);
   state.map = map;
+  renderModeButton();
 
   map.init().catch((err) => {
     console.warn(err);

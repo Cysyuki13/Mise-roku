@@ -1,6 +1,6 @@
 // App-shell cache. Network-first so edits show up, cache only as an offline
 // fallback. Cross-origin requests (Cesium, 3D tiles, Photon) are untouched.
-const CACHE = 'hk-food-map-v2.2.0';
+const CACHE = 'hk-food-map-v2.4.1';
 const SHELL = [
   './index.html',
   './css/styles.css',
@@ -13,6 +13,7 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './icons/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (event) => {

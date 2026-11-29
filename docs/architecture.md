@@ -41,10 +41,11 @@ machine (`_pointers`, `_last`, `_pinch`).
 
 | Input | Effect |
 | --- | --- |
-| 1 pointer drag | horizontal → heading, vertical → pitch (clamped) |
+| 1 pointer drag (left button / one finger) | horizontal → heading, vertical → pitch (clamped) |
 | 2 pointers | pinch → range, mid-point drag → pan target |
 | wheel | range only, exponential |
-| right-button drag (mouse) | pan — the target slides with the cursor, heading and pitch untouched, never drops a pin |
+| right-button drag (mouse) | pan 1:1 in the camera's own frame — drag left moves the camera right, drag down moves it forward, drag right moves it left, drag up moves it back; never drops a pin |
+| mode button (`#modeBtn`) | toggles 2D top view: pitch locked at −89.4°, same pan/rotate model; leaving restores the previous pitch |
 | arrow keys / `+` `-` | `nudge()` pans in screen space, `zoomBy()` scales |
 | hold 1.5 s (left button or finger), no move | long-press → `scene.pickPosition` (fallback: `pickEllipsoid`), clamped to the HK bounding box |
 | left tap on pin | `scene.pick` → `entity.placeId` → app opens details |
@@ -60,11 +61,34 @@ Keyboard panning goes through `nudge(dx, dy)`, which converts screen pixels to
 metres using the current range and FOV, then rotates the offset by the heading
 so "up" is always up on screen.
 
-A right-button press sets `_orbitOnly`, which skips `_startLongPress` and routes
-the move handler to a pan instead of an orbit. The pan converts pixels to metres
-with the current range/FOV, divided by `sin(|pitch|)` so the ground keeps up with
-the cursor, and subtracts the screen-space offset from the target. Content
-follows the cursor: drag right pulls the view west, drag down pulls it north.
+A right-button press sets `_orbitOnly`: it skips `_startLongPress` and only the
+right button runs the 1:1 pan. Left button (and one finger) orbit exactly as
+before. Two-finger drags use the same pan formula as the right button, with
+`mpp` recomputed from the live pinch range, so both gestures cover the same
+ground distance for the same drag.
+
+Pixels become metres with the current range/FOV — the same scale on both axes,
+so 200 px sideways and 200 px vertically cover the same ground distance. The
+offset is expressed in the camera's heading frame, not world axes: with heading
+`h`, the target moves by `east = (−dx cos h + dy sin h) * mpp` and
+`north = (dx sin h + dy cos h) * mpp`. Forward is therefore always the direction
+the camera points: drag left moves the camera right, drag down moves it forward,
+drag right moves it left and drag up moves it back, at every heading.
+
+`mpp = 2 * range * tan(fov/2) / canvasHeight`; there is no `sin(pitch)`
+magnification, so panning speed does not change when the camera tilts. The same
+formula is used by the right button, the two-finger drag and keyboard `nudge`.
+
+## 2D mode
+
+`setTopView(true)` stores the current pitch and eases to −89.4° (the pitch clamp
+allows it), leaving `heading` untouched. One finger / left button still rotates
+the heading and vertical drag no longer changes pitch; two fingers / right
+button pan with the same heading-relative formula; pin/poi previews use the
+top-down pitch for their upward offset. `setTopView(false)` restores the stored
+pitch, so switching back does not lose the user's preferred tilt. `resetView()`
+and `focusOn()` respect the current mode. The toolbar button shows the current
+mode (`3D` normally, `2D` highlighted when active).
 
 ## Pins
 

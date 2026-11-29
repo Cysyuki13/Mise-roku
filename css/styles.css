@@ -47,6 +47,8 @@ button { cursor: pointer; background: none; border: 0; }
   height: 100%;
 }
 
+.map-root canvas { touch-action: none; }
+
 /* A soft vignette keeps focus on the city and makes the overlays readable. */
 body::after {
   content: "";
@@ -142,6 +144,8 @@ body::after {
 }
 
 .map-btn:hover { border-color: var(--line-strong); }
+.map-btn.is-on { color: var(--accent); border-color: rgba(238, 139, 76, 0.55); background: var(--accent-soft); }
+.mode-btn { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
 .map-btn:active { transform: scale(0.94); }
 
 .map-btn.compass span {
