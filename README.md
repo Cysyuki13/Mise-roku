@@ -1,9 +1,18 @@
-# HK Food Map
+# Mise-roku / 美食錄
 
 A small, offline-first web app for keeping a personal list of Hong Kong food
 places, pinned on the real 3D map of Hong Kong (Cesium + Lands Department 3D
 Tiles). Traditional Chinese (Hong Kong) is the default language; English is
 available from Settings.
+
+## Interface, 2.8.2
+
+The UI is built like a working food notebook: warm paper, ink, a red name seal,
+numbered ledger rows, dashed rules and a paper receipt dock on phones. There
+is no frosted glass, no rounded pill chrome, and no orange accent borrowed
+from a generic map template. The interface copy is standard written Chinese
+(書面語), not Cantonese colloquial text. Settings offers three paper stocks:
+Paper (宣紙), Celadon (青瓷) and Porcelain (青花).
 
 ## Run it
 
@@ -11,7 +20,7 @@ The app uses ES modules and loads Cesium from a CDN, so it has to be served over
 HTTP — opening `index.html` directly from disk will not work.
 
 ```bash
-cd hk-food-map-app
+cd Mise-roku
 python3 -m http.server 8092
 # then open http://localhost:8092/
 ```
@@ -129,6 +138,9 @@ The gear icon opens Settings:
 
 - **Language** — 繁體中文 / English. Traditional Chinese is the default and the
   choice is remembered.
+- **Map mode** — Auto / 3D tiles / Lite 2D. Auto uses Lite 2D on phones and
+  full 3D on desktop; 3D tiles forces the photogrammetry mesh, Lite 2D uses
+  OpenStreetMap raster tiles and never downloads the 3D tileset.
 - **3D detail** — Performance / Balanced / High. Controls the tile screen-space
   error and render resolution; use Performance on older phones.
 - **Clear all saved places** — wipes the local list after a confirmation.
@@ -141,7 +153,7 @@ Everything is stored in this browser's `localStorage`; there is no backend.
 | Key | Contents |
 | --- | --- |
 | `hk-food-map-favorites-v1` | Saved places (array of objects, see below) |
-| `hk-food-map-settings-v1` | `{ detail: 'performance' \| 'balanced' \| 'high', labels: true \| false }` |
+| `hk-food-map-settings-v1` | `{ detail: 'performance' \| 'balanced' \| 'high', engine: 'auto' \| '3d' \| 'lite', labels: true \| false }` |
 | `hk-food-map-lang` | `'en'` or `'zh-HK'` |
 
 A saved place looks like:
@@ -170,8 +182,12 @@ you to edit each place.
 
 - CesiumJS 1.128, loaded lazily from jsDelivr on first use.
 - Tiles: Lands Department 3D Tiles (`data.map.gov.hk/api/3d-data/3dtiles/f2`).
-- The viewer runs with no basemap and no globe — only the photogrammetry tiles,
-  so the city floats on the page background.
+- The 3D viewer runs with no basemap and no globe — only the photogrammetry
+  tiles, so the city floats on the page background.
+- Lite 2D is the mobile default: a normal Cesium globe with OpenStreetMap raster
+  imagery, no 3D Tiles, lower render resolution and continuous rendering. It
+  keeps the same camera, pins, labels and search, but removes the geometry cost
+  that makes phones drop to single-digit FPS.
 - The tileset URL currently uses a **demo key** from the Lands Department
   documentation (`3967f8f365694e0798af3e7678509421`). It works for development but
   is shared and capped at 100 concurrent requests. For real traffic, request your

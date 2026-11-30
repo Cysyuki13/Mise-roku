@@ -1,7 +1,7 @@
 // App-wide constants. The 3D viewer settings mirror the working setup from the
 // Teiji HK transit project (Cesium + Lands Department 3D Tiles, f2 tileset).
 export const APP = {
-  version: '2.7.2',
+  version: '2.8.2',
 
   // Cesium runtime. Loaded lazily so the first paint of the app is light.
   cesiumBaseUrl: 'https://cdn.jsdelivr.net/npm/cesium@1.128.0/Build/Cesium/',
@@ -14,14 +14,24 @@ export const APP = {
   attribution: {
     tiles: '3D map data © Lands Department, HKSARG',
     osm: 'Address lookup © OpenStreetMap contributors (Photon)',
+    lite: 'Map © OpenStreetMap contributors',
     engine: 'Rendered with CesiumJS',
   },
+
+  // Used by the lightweight map. 3D Tiles are far too heavy for a lot of
+  // phones, so lite mode keeps the same camera, pins and search but swaps the
+  // heavy mesh for 2D raster tiles.
+  liteImageryUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  liteImageryCredit: '© OpenStreetMap contributors',
 
   // Only Hong Kong is covered by the tileset.
   bounds: { west: 113.82, east: 114.46, south: 22.13, north: 22.57 },
 
   // Opening view: whole territory, slightly tilted "god view".
   home: { lat: 22.302, lng: 114.171, range: 4300, pitch: -45, heading: 0 },
+  // Phones start closer to the harbour: showing all of Hong Kong at once
+  // loads every regional 3D tile and is usually the slowest possible view.
+  homeMobile: { lat: 22.302, lng: 114.171, range: 2200, pitch: -50, heading: 0 },
 
   // Kept narrow: only Hong Kong results are useful for this app.
   photonReverse: 'https://photon.komoot.io/reverse',
@@ -57,7 +67,10 @@ export const APP = {
 // renderer's devicePixelRatio is applied), so a DPR-3 phone no longer
 // renders at 2.7x CSS resolution on the balanced setting.
 export const QUALITY = {
-  performance: { mobileSse: [46, 60], desktopSse: [34, 48], pixelRatio: [1.0, 1.1] },
-  balanced: { mobileSse: [34, 46], desktopSse: [26, 38], pixelRatio: [1.35, 1.5] },
-  high: { mobileSse: [20, 28], desktopSse: [16, 24], pixelRatio: [1.8, 2.0] },
+  // Mobile values are deliberately much coarser than the desktop values.
+  // The Hong Kong mesh has very heavy top-level regional tiles; 46 was still
+  // asking for far too much geometry on a phone.
+  performance: { mobileSse: [110, 170], desktopSse: [40, 55], pixelRatio: [0.8, 0.9] },
+  balanced: { mobileSse: [64, 96], desktopSse: [30, 42], pixelRatio: [0.9, 1.0] },
+  high: { mobileSse: [38, 54], desktopSse: [18, 28], pixelRatio: [1.2, 1.35] },
 };

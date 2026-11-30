@@ -1,4 +1,4 @@
-import { APP, QUALITY } from './config.js';
+import { APP, QUALITY } from './config.js?v=2.8.2';
 
 const CESIUM_BASE = APP.cesiumBaseUrl;
 
@@ -78,8 +78,12 @@ export class FoodMap3D {
     this._pickEntity = null;
     this._ready = false;
     this._labelsVisible = true;
+    this._engine = 'auto';
+    this._liteMode = false;
+    this._globeLayer = null;
 
     // Camera state, all relative to a ground target point.
+    this._home = { ...APP.home };
     this._target = { lat: APP.home.lat, lng: APP.home.lng };
     this._range = APP.home.range;
     this._pitch = APP.home.pitch;
@@ -130,6 +134,13 @@ export class FoodMap3D {
 
     const isMobile = matchMedia('(pointer: coarse)').matches;
     this._isMobile = isMobile;
+    this._home = isMobile
+      ? { ...APP.home, ...(APP.homeMobile || {}) }
+      : { ...APP.home };
+    this._target = { lat: this._home.lat, lng: this._home.lng };
+    this._range = this._home.range;
+    this._pitch = this._home.pitch;
+    this._heading = this._home.heading;
 
     this._viewer = new Cesium.Viewer(this.root, {
       baseLayer: false,
@@ -174,6 +185,9 @@ export class FoodMap3D {
     scene.screenSpaceCameraController.enableTranslate = false;
     scene.screenSpaceCameraController.enableZoom = false;
     scene.screenSpaceCameraController.enableLook = false;
+    // Custom camera gestures do their own bounds; Cesium's per-frame collision
+    // pass is not needed on a phone and costs CPU while panning.
+    if (isMobile) scene.screenSpaceCameraController.enableCollisionDetection = false;
 
     // Fixed light direction so the city is never pitch-black at night.
     scene.light = new Cesium.DirectionalLight({
@@ -186,6 +200,9 @@ export class FoodMap3D {
 
     this._canvas = scene.canvas;
     this._canvas.style.touchAction = 'none';
+    // Even with requestRenderMode, imagery needs a request when a new raster
+    // tile arrives; without it the lite map can look frozen while it streams.
+    scene.globe.tileLoadProgressEvent.addEventListener(() => this._requestRender());
 
     this._applyQuality(this._quality, { silent: true });
     this._cameraTo(this._target, this._range, this._pitch, this._heading);
@@ -193,13 +210,18 @@ export class FoodMap3D {
     this._attachGestures();
 
     try {
-      await this._loadTileset();
+      const useLite = this._engine === 'lite' || (this._engine === 'auto' && this._isMobile);
+      if (useLite) {
+        await this._enableLite({ notify: false });
+      } else {
+        await this._loadTileset();
+      }
       this._ready = true;
       this.onStatus({ phase: 'ready' });
       this._syncEntities();
-      this._refreshHeightsSoon();
+      if (!this._liteMode) this._refreshHeightsSoon();
     } catch (err) {
-      console.warn('[3D map] tileset failed', err);
+      console.warn('[3D map] map failed', err);
       this.onStatus({ phase: 'error' });
     }
 
@@ -207,6 +229,11 @@ export class FoodMap3D {
   }
 
   async _loadTileset() {
+    if (this._tileset) {
+      this._tileset.show = !this._liteMode;
+      this._requestRender();
+      return;
+    }
     const Cesium = this._Cesium;
     const key = APP.apiKey || APP.demoTilesetKey;
     const url = `${APP.tilesetUrl}?key=${encodeURIComponent(key)}`;
@@ -228,10 +255,13 @@ export class FoodMap3D {
       new Promise((_, reject) => setTimeout(() => reject(new Error('tileset request timed out')), 25000)),
     ]);
 
-    tileset.enableCollision = true;
+    // Collision against a dense city tileset is expensive on mobile GPUs;
+    // desktop keeps it so the camera cannot enter a building.
+    tileset.enableCollision = !this._isMobile;
     tileset.tileFailed.addEventListener((e) => console.warn('[3D map] tile failed', e?.url));
     this._viewer.scene.primitives.add(tileset);
     this._tileset = tileset;
+    tileset.show = !this._liteMode;
     this._requestRender();
     tileset.tileLoad.addEventListener(() => this._requestRender());
 
@@ -342,8 +372,8 @@ export class FoodMap3D {
   }
 
   resetView() {
-    const pitch = this._topDown ? -89.4 : APP.home.pitch;
-    this._tweenTo(APP.home, APP.home.range, pitch, 0, 700);
+    const pitch = this._topDown ? -89.4 : this._home.pitch;
+    this._tweenTo(this._home, this._home.range, pitch, 0, 700);
   }
 
   // 2D mode: a north-up style top view, still pannable and rotatable around
@@ -357,7 +387,7 @@ export class FoodMap3D {
       this._tweenTo(this._target, this._range, -89.4, this._heading, 520);
     } else {
       this._topDown = false;
-      this._tweenTo(this._target, this._range, this._pitchBeforeTop ?? APP.home.pitch, this._heading, 520);
+      this._tweenTo(this._target, this._range, this._pitchBeforeTop ?? this._home.pitch, this._heading, 520);
     }
     return this._topDown;
   }
@@ -446,6 +476,7 @@ export class FoodMap3D {
 
   _heightReference() {
     const hr = this._Cesium.HeightReference;
+    if (this._liteMode) return hr.CLAMP_TO_GROUND ?? hr.NONE;
     return hr.CLAMP_TO_3D_TILE ?? hr.CLAMP_TO_GROUND ?? hr.NONE;
   }
 
@@ -473,10 +504,14 @@ export class FoodMap3D {
 
       if (existing) {
         existing.position = Cesium.Cartesian3.fromDegrees(lng, lat, 0);
+        existing.billboard.heightReference = clampRef;
         existing.billboard.image = pinSvg(color, active);
         existing.billboard.scale = active ? 1 : 0.74;
+        if (existing.label) existing.label.heightReference = clampRef;
         existing.label.text = this._favLabel(fav);
-        existing.label.font = active ? '700 14px sans-serif' : '600 12px sans-serif';
+        existing.label.font = active
+          ? '700 14px "Noto Sans HK", "Noto Sans CJK HK", sans-serif'
+          : '600 12px "Noto Sans HK", "Noto Sans CJK HK", sans-serif';
         existing.label.show = this._labelsVisible;
         existing.label.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, this._labelsVisible ? 20000 : 2600);
         continue;
@@ -496,11 +531,11 @@ export class FoodMap3D {
         },
         label: {
           text: this._favLabel(fav),
-          font: '600 12px sans-serif',
-          fillColor: Cesium.Color.fromCssColorString('#f5f1e8'),
+          font: '600 12px "Noto Sans HK", "Noto Sans CJK HK", sans-serif',
+          fillColor: Cesium.Color.fromCssColorString('#211f1a'),
           showBackground: true,
-          backgroundColor: Cesium.Color.fromCssColorString('#10141a').withAlpha(0.9),
-          backgroundPadding: new Cesium.Cartesian2(7, 5),
+          backgroundColor: Cesium.Color.fromCssColorString('#efe7d6').withAlpha(0.96),
+          backgroundPadding: new Cesium.Cartesian2(8, 5),
           // Labels sit under the pin so they never fight with the top bar.
           pixelOffset: new Cesium.Cartesian2(0, 6),
           verticalOrigin: Cesium.VerticalOrigin.TOP,
@@ -544,9 +579,9 @@ export class FoodMap3D {
       options.label = {
         text: labelText,
         font: '700 12px "Noto Sans HK", sans-serif',
-        fillColor: Cesium.Color.fromCssColorString('#1b1108'),
+        fillColor: Cesium.Color.fromCssColorString('#fff4e3'),
         showBackground: true,
-        backgroundColor: Cesium.Color.fromCssColorString('#ee8b4c').withAlpha(0.96),
+        backgroundColor: Cesium.Color.fromCssColorString('#b8402a').withAlpha(0.96),
         backgroundPadding: new Cesium.Cartesian2(8, 5),
         pixelOffset: new Cesium.Cartesian2(0, 6),
         verticalOrigin: Cesium.VerticalOrigin.TOP,
@@ -571,6 +606,7 @@ export class FoodMap3D {
    * Sampling is cheap on the camera's move-end event.
    */
   _refreshHeightsSoon() {
+    if (this._liteMode) return;
     clearTimeout(this._heightTimer);
     this._heightTimer = setTimeout(() => {
       if (!this._viewer || !this._tileset || !this._Cesium.HeightReference?.CLAMP_TO_3D_TILE) return;
@@ -585,6 +621,85 @@ export class FoodMap3D {
       }
       this._requestRender();
     }, 600);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Lite map / engine                                                */
+  /* ---------------------------------------------------------------- */
+
+  setEngine(mode) {
+    const next = mode === 'lite' || mode === '3d' ? mode : 'auto';
+    this._engine = next;
+    if (!this._ready) return Promise.resolve();
+    const wantLite = next === 'lite' || (next === 'auto' && this._isMobile);
+    if (wantLite && !this._liteMode) return this._enableLite({ notify: false });
+    if (!wantLite && this._liteMode) return this._disableLite({ notify: false });
+    return Promise.resolve();
+  }
+
+  _liteScale() {
+    if (!this._viewer) return;
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 4));
+    // Raster tiles are cheap; a little above CSS resolution keeps street
+    // labels readable without ever going back to DPR-3 fill rate.
+    this._viewer.resolutionScale = Math.max(0.3, Math.min(1, 1.15 / dpr));
+  }
+
+  async _enableLite({ notify = true } = {}) {
+    if (!this._viewer) return;
+    const Cesium = this._Cesium;
+    const scene = this._viewer.scene;
+    if (!this._globeLayer) {
+      scene.globe.show = true;
+      scene.globe.depthTestAgainstTerrain = false;
+      scene.globe.maximumScreenSpaceError = 4;
+      const provider = new Cesium.UrlTemplateImageryProvider({
+        url: APP.liteImageryUrl,
+        credit: APP.liteImageryCredit,
+        maximumLevel: 19,
+        minimumLevel: 0,
+      });
+      this._globeLayer = scene.imageryLayers.addImageryProvider(provider);
+      // OSM is a light basemap; dim it so it belongs to the dark app instead
+      // of flashing a white rectangle at night.
+      this._globeLayer.brightness = 0.4;
+      this._globeLayer.contrast = 1.25;
+      this._globeLayer.saturation = 0.35;
+    }
+    scene.globe.show = true;
+    // With requestRenderMode the globe can finish loading imagery without a
+    // render request, leaving a black canvas. A globe is cheap; render it
+    // continuously while lite mode is active.
+    scene.requestRenderMode = false;
+    if (this._tileset) this._tileset.show = false;
+    this._liteMode = true;
+    this._liteScale();
+    if (this._creditEl) this._creditEl.textContent = APP.attribution.lite;
+    this._syncEntities();
+    this._requestRender();
+    if (notify) this.onStatus({ phase: 'lite' });
+  }
+
+  async _disableLite({ notify = true } = {}) {
+    if (!this._viewer) return;
+    this._liteMode = false;
+    this._viewer.scene.globe.show = false;
+    this._viewer.scene.requestRenderMode = true;
+    if (this._creditEl) this._creditEl.textContent = APP.attribution.tiles;
+    this._applyQuality(this._quality, { silent: true });
+    if (this._tileset) {
+      this._tileset.show = true;
+      this._requestRender();
+    } else {
+      await this._loadTileset();
+    }
+    this._syncEntities();
+    this._refreshHeightsSoon();
+    if (notify) this.onStatus({ phase: 'liteOff' });
+  }
+
+  get liteMode() {
+    return this._liteMode;
   }
 
   /* ---------------------------------------------------------------- */
@@ -617,18 +732,19 @@ export class FoodMap3D {
   }
 
   _setMoving(moving) {
-    if (!this._tileset) return;
     if (moving) {
       clearTimeout(this._idleTimer);
       this._idleTimer = 0;
-      this._tileset.maximumScreenSpaceError = this._sse().moving;
+      if (this._tileset && !this._liteMode) {
+        this._tileset.maximumScreenSpaceError = this._sse().moving;
+      }
       this._requestRender();
       return;
     }
     if (this._idleTimer) return;
     this._idleTimer = setTimeout(() => {
       this._idleTimer = 0;
-      if (this._tileset) this._tileset.maximumScreenSpaceError = this._sse().idle;
+      if (this._tileset && !this._liteMode) this._tileset.maximumScreenSpaceError = this._sse().idle;
       this._requestRender();
     }, 700);
   }

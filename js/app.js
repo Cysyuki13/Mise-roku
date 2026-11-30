@@ -1,4 +1,4 @@
-import { APP } from './config.js';
+import { APP } from './config.js?v=2.8.2';
 import {
   applyTranslations,
   cuisineLabel,
@@ -7,9 +7,9 @@ import {
   priceLabel,
   setLanguage,
   t,
-} from './i18n.js';
-import { loadFavorites, loadSettings, newId, saveFavorites, saveSettings } from './store.js';
-import { FoodMap3D } from './map3d.js';
+} from './i18n.js?v=2.8.2';
+import { loadFavorites, loadSettings, newId, saveFavorites, saveSettings } from './store.js?v=2.8.2';
+import { FoodMap3D } from './map3d.js?v=2.8.2';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -696,8 +696,12 @@ function renderSavedList() {
   const list = $('#placeList');
   const emptyState = $('#emptyState');
   const count = $('#countLabel');
+  const handleCaption = $('#handleCaption');
 
   count.textContent = t('dock.count', { n: state.favorites.length });
+  if (handleCaption) {
+    handleCaption.textContent = `${t('dock.listTitle')} · ${t('dock.count', { n: state.favorites.length })}`;
+  }
 
   if (!state.favorites.length) {
     list.innerHTML = '';
@@ -1972,12 +1976,27 @@ async function handleMapPick(point) {
 /* Settings                                                           */
 /* ------------------------------------------------------------------ */
 
+const THEMES = ['paper', 'celadon', 'porcelain'];
+
+function applyTheme(theme) {
+  const next = THEMES.includes(theme) ? theme : 'paper';
+  document.documentElement.dataset.theme = next;
+  return next;
+}
+
 function renderSettings() {
   $('#langSegmented').querySelectorAll('button').forEach((button) => {
     button.classList.toggle('is-active', button.dataset.lang === getLanguage());
   });
+  $('#themeSegmented').querySelectorAll('button').forEach((button) => {
+    const active = button.dataset.theme === (state.settings.theme || 'paper');
+    button.setAttribute('aria-pressed', String(active));
+  });
   $('#detailSegmented').querySelectorAll('button').forEach((button) => {
     button.classList.toggle('is-active', button.dataset.detail === state.settings.detail);
+  });
+  $('#engineSegmented')?.querySelectorAll('button').forEach((button) => {
+    button.classList.toggle('is-active', button.dataset.engine === (state.settings.engine || 'auto'));
   });
   $('#versionLabel').textContent = APP.version;
   const installBtn = $('#installAppBtn');
@@ -2202,12 +2221,28 @@ function setupUi() {
     const button = event.target.closest('button');
     if (button) changeLanguage(button.dataset.lang);
   });
+  $('#themeSegmented').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    state.settings.theme = applyTheme(button.dataset.theme);
+    saveSettings(state.settings);
+    renderSettings();
+  });
   $('#detailSegmented').addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
     state.settings.detail = button.dataset.detail;
     saveSettings(state.settings);
     state.map?.setQuality(state.settings.detail);
+    renderSettings();
+  });
+  $('#engineSegmented')?.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    state.settings.engine = button.dataset.engine;
+    saveSettings(state.settings);
+    state.map?.setEngine(state.settings.engine);
+    if (state.settings.engine === '3d') showToast(t('map.liteOff'));
     renderSettings();
   });
   $('#clearAllBtn').addEventListener('click', () => {
@@ -2330,14 +2365,21 @@ function setupUi() {
 }
 
 function setupMap() {
+  state.settings.engine = state.settings.engine || 'auto';
   const map = new FoodMap3D($('#map'), {
     onSelect: (id) => openDetail(id),
     onPick: (point) => handleMapPick(point),
     onStatus: ({ phase, percent }) => {
+      if (phase === 'lite') {
+        renderSettings();
+        return;
+      }
+      if (phase === 'liteOff') return;
       const overlay = $('#mapOverlay');
       const label = $('#mapOverlayText');
       const fill = $('#mapOverlayFill');
       const retry = $('#mapRetryBtn');
+      if (!overlay || !label || !fill) return;
 
       if (phase === 'loading') {
         label.textContent = t('map.loading');
@@ -2373,6 +2415,7 @@ function setupMap() {
     },
   });
 
+  map.setEngine(state.settings.engine || 'auto');
   map.setQuality(state.settings.detail);
   map.setLabelsVisible(state.settings.labels !== false);
   renderLabelsButton();
@@ -2393,6 +2436,7 @@ function setupMap() {
 /* ------------------------------------------------------------------ */
 
 setLanguage(guessLanguage());
+state.settings.theme = applyTheme(state.settings.theme);
 applyTranslations(document);
 
 // PWA: installable from the browser; network-first service worker so edits

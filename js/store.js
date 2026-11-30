@@ -1,7 +1,7 @@
 const FAV_KEY = 'hk-food-map-favorites-v1';
 const SETTINGS_KEY = 'hk-food-map-settings-v1';
 
-const DEFAULT_SETTINGS = { detail: 'balanced', labels: true };
+const DEFAULT_SETTINGS = { detail: 'balanced', labels: true, engine: 'auto', theme: 'paper' };
 
 function readJson(key, fallback) {
   try {

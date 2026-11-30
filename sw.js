@@ -1,17 +1,17 @@
 // App-shell cache. Network-first so edits show up, cache only as an offline
 // fallback. Cross-origin requests (Cesium, 3D tiles, Photon) are untouched.
-const CACHE = 'mise-roku-v2.7.2';
+const CACHE = 'mise-roku-v2.8.2';
 const SHELL = [
   './index.html',
-  './css/styles.css?v=2.7.2',
-  './js/app.js?v=2.7.2',
+  './css/styles.css?v=2.8.2',
+  './js/app.js?v=2.8.2',
   './js/fehd-data.js',
-  './js/config.js',
-  './js/i18n.js',
-  './js/store.js',
-  './js/map3d.js',
+  './js/config.js?v=2.8.2',
+  './js/i18n.js?v=2.8.2',
+  './js/store.js?v=2.8.2',
+  './js/map3d.js?v=2.8.2',
   './manifest.webmanifest',
-  './favicon.ico',
+  './icons/favicon.ico',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
